@@ -1,6 +1,6 @@
 # VaultOTP
 
-VaultOTP is a browser-based authenticator for people moving verification codes out of a Bitwarden export. Import an unencrypted JSON file, find an account, then copy its current code or scan its setup QR code with another authenticator. The interface is in Simplified Chinese.
+VaultOTP is a browser-based authenticator for people moving verification codes out of a Bitwarden export. Import an unencrypted JSON file, find an account, then copy its current code or scan its setup QR code with another authenticator. The interface supports English, Simplified Chinese, Traditional Chinese and Japanese. VaultOTP follows your browser language until you select a language in the top bar. Your choice is saved in this browser.
 
 ![VaultOTP list view with sample accounts](docs/vaultotp.png)
 
@@ -9,7 +9,7 @@ VaultOTP is a browser-based authenticator for people moving verification codes o
 **VaultOTP saves verification secrets in plaintext in this site's browser local storage.** Anyone with access to that storage, including scripts running on the same origin, can read the secrets. Use a trusted browser profile and a dedicated origin. Clearing site data removes saved entries. Keep an independent backup before migrating accounts.
 
 - The browser parses imports and generates codes locally. Imported entries can include usernames, website addresses and notes.
-- Website icons are enabled by default. Requests to `icons.bitwarden.net` include the site hostname. Turn off **显示网站图标** in the sidebar before importing to avoid these requests.
+- Website icons are enabled by default. Requests to `icons.bitwarden.net` include the site hostname. Turn off **Show website icons** in the sidebar before importing to avoid these requests.
 - JSON exports and setup QR codes contain reusable secrets. Keep them out of version control, screenshots and issue reports. The exported JSON includes TOTP entries and their metadata, with login passwords set to `null`. Keep your original vault backup.
 
 ## Run locally
@@ -25,10 +25,10 @@ Open the URL printed by Vite, usually [localhost:3000](http://localhost:3000). N
 
 ## Use the authenticator
 
-1. Choose **导入数据** to select or paste an unencrypted Bitwarden JSON export. VaultOTP reads login entries with a valid `login.totp` field. With existing entries, the default merge keeps both copies of repeated imports.
-2. Alternatively, choose **添加密钥** and enter a service name and a Base32 secret, `otpauth://` URI or `steam://` URI.
+1. Choose **Import Data** to select or paste an unencrypted Bitwarden JSON export. VaultOTP reads login entries with a valid `login.totp` field. With existing entries, the default merge keeps both copies of repeated imports.
+2. Alternatively, choose **Add Key** and enter a service name along with a Base32 secret, `otpauth://` URI, or `steam://` URI.
 3. Press **Ctrl+K** or **Cmd+K** to search. Click a code to copy it. **Esc** clears the search while the field is focused.
-4. Select **二维码** for one account or **批量扫码迁移** for the filtered list. Verify that the destination app generates matching codes before removing the originals.
+4. Select **QR Code** for a single entry or **Batch QR Migration** for the filtered list. Verify that the destination app generates matching codes before removing the originals.
 
 ## Development
 

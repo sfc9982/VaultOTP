@@ -1,3 +1,4 @@
+import { TRANSLATIONS } from './i18n';
 import { buildOtpauthUri, parseTotpField, TotpConfig } from './totp';
 
 export interface VaultFolder {
@@ -91,48 +92,45 @@ function extractDomain(uri?: string | null): string | null {
  */
 export function parseBitwardenJson(
   jsonText: string,
-  sourceLabel = 'Bitwarden 备份文件'
+  sourceLabel = 'Bitwarden JSON',
+  t = TRANSLATIONS['zh-CN']
 ): BitwardenParseResult {
   const trimmed = jsonText.trim();
   if (!trimmed) {
-    throw new Error('JSON 内容为空，请上传或粘贴有效的 Bitwarden 导出文件。');
+    throw new Error(t.notices.parseFailed);
   }
 
   let data: RawBitwardenExport;
   try {
     data = JSON.parse(trimmed) as RawBitwardenExport;
   } catch {
-    throw new Error('JSON 格式解析失败，请确认文件是合法的 JSON 格式。');
+    throw new Error(t.notices.parseFailed);
   }
 
   if (!data || typeof data !== 'object') {
-    throw new Error('无效的 JSON 结构：根节点必须是一个对象。');
+    throw new Error(t.notices.parseFailed);
   }
 
   if (data.encrypted === true) {
-    throw new Error(
-      '检测到该 Bitwarden 备份为加密导出（encrypted: true）。由于密钥已被主密码或账户密钥加密，请在 Bitwarden 中选择「.json（未加密）」格式重新导出后再读取，或在本地离线环境使用后及时清理文件。'
-    );
+    throw new Error(t.encrypted);
   }
 
   if (!Array.isArray(data.items)) {
-    throw new Error(
-      '未在 JSON 中找到 "items" 数组，请确认这是标准的 Bitwarden 密码库导出文件。'
-    );
+    throw new Error(t.missingItems);
   }
 
   const folderMap = new Map<string, string>();
   if (Array.isArray(data.folders)) {
     for (const f of data.folders) {
       if (f && typeof f.id === 'string' && typeof f.name === 'string') {
-        folderMap.set(f.id, f.name.trim() || '未命名文件夹');
+        folderMap.set(f.id, f.name.trim() || t.unnamedFolder);
       }
     }
   }
   if (Array.isArray(data.collections)) {
     for (const c of data.collections) {
       if (c && typeof c.id === 'string' && typeof c.name === 'string') {
-        folderMap.set(c.id, c.name.trim() || '未命名集合');
+        folderMap.set(c.id, c.name.trim() || t.unnamedFolder);
       }
     }
   }
@@ -155,7 +153,7 @@ export function parseBitwardenJson(
     }
 
     const id = rawItem.id || `bw-item-${idx + 1}`;
-    const name = rawItem.name?.trim() || `未命名条目 #${idx + 1}`;
+    const name = rawItem.name?.trim() || `${t.unnamed} #${idx + 1}`;
     const username = rawItem.login?.username?.trim() || '';
     const primaryUri = rawItem.login?.uris?.[0]?.uri?.trim() || null;
     const domain = extractDomain(primaryUri);
@@ -165,7 +163,7 @@ export function parseBitwardenJson(
       (Array.isArray(rawItem.collectionIds) && rawItem.collectionIds[0]) ||
       null;
     const folderName =
-      (folderId && folderMap.get(folderId)) || '未分类条目';
+      (folderId && folderMap.get(folderId)) || t.sidebar.unassigned;
 
     try {
       const totpConfig = parseTotpField(rawTotp, name, username, primaryUri);
@@ -189,7 +187,7 @@ export function parseBitwardenJson(
       skippedInvalidTotp.push({
         id,
         name,
-        reason: err instanceof Error ? err.message : '无效的 TOTP 密钥',
+        reason: t.invalidKey,
       });
     }
   });

@@ -1,3 +1,4 @@
+import { LanguageContext } from './LanguageContext';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
@@ -31,6 +32,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   onAddSingleItem,
   onClose,
 }) => {
+  const t = React.useContext(LanguageContext);
   const [activeTab, setActiveTab] = useState<'json' | 'manual'>(initialTab);
   const [jsonInput, setJsonInput] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [manualName, setManualName] = useState('');
   const [manualUsername, setManualUsername] = useState('');
   const [manualSecret, setManualSecret] = useState('');
-  const [manualFolder, setManualFolder] = useState('手动添加');
+  const [manualFolder, setManualFolder] = useState(t.sidebar.manualFolder);
   const [manualAlgo, setManualAlgo] = useState<TotpAlgorithm>('SHA1');
   const [manualDigits, setManualDigits] = useState<number>(6);
   const [manualPeriod, setManualPeriod] = useState<number>(30);
@@ -66,7 +68,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     setJsonInput('');
     const reader = new FileReader();
     reader.onload = () => setJsonInput(String(reader.result));
-    reader.onerror = () => setErrorMsg('读取本地文件失败，请重试。');
+    reader.onerror = () => setErrorMsg(t.importModal.errReadFailed);
     reader.readAsText(file, 'utf-8');
     return () => reader.abort();
   }, [file]);
@@ -75,18 +77,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     try {
-      const parsed = parseBitwardenJson(jsonInput, fileName || '粘贴的 JSON 备份');
+      const parsed = parseBitwardenJson(jsonInput, fileName || t.importModal.pastedSource, t);
       if (parsed.totpItemsCount === 0) {
         setErrorMsg(
-          `JSON 解析成功（共 ${parsed.totalItemsInBackup} 个条目），但其中没有任何包含 TOTP 密钥 (login.totp) 的项目。`
+          t.importModal.errNoTotpFound(parsed.totalItemsInBackup)
         );
         return;
       }
-      if (hasItems && !mergeMode && !window.confirm('用导入的 ' + parsed.totpItemsCount + ' 个条目替换所有现有密钥？此操作无法撤销。')) return;
+      if (hasItems && !mergeMode && !window.confirm(t.replace(parsed.totpItemsCount))) return;
       onImportResult(parsed, mergeMode);
       onClose();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'JSON 解析失败');
+      setErrorMsg(err instanceof Error ? err.message : t.notices.parseFailed);
     }
   };
 
@@ -96,11 +98,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     const trimmedName = manualName.trim();
     const trimmedSecret = manualSecret.trim();
     if (!trimmedName) {
-      setErrorMsg('请输入服务或平台名称（例如 GitHub、Google）。');
+      setErrorMsg(t.importModal.errEmptyName);
       return;
     }
     if (!trimmedSecret) {
-      setErrorMsg('请输入 Base32 格式的 TOTP 密钥或 otpauth:// 链接。');
+      setErrorMsg(t.importModal.errEmptySecret);
       return;
     }
 
@@ -125,12 +127,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         id: `manual-${Date.now()}`,
         name: trimmedName,
         username: manualUsername.trim() || parsedTotp.account,
-        folderId: 'manual:' + (manualFolder.trim() || '手动添加'),
-        folderName: manualFolder.trim() || '手动添加',
+        folderId: 'manual:' + (manualFolder.trim() || t.sidebar.manualFolder),
+        folderName: manualFolder.trim() || t.sidebar.manualFolder,
         favorite: false,
         domain: null,
         uri: null,
-        notes: '手动添加的 TOTP 令牌',
+        notes: null,
         rawTotp: trimmedSecret,
         totp: parsedTotp,
         otpauthUri,
@@ -139,7 +141,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       onAddSingleItem(newItem);
       onClose();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '无效的 TOTP 密钥');
+      setErrorMsg(t.invalidKey);
     }
   };
 
@@ -160,12 +162,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             id="import-modal-title"
             className="text-base font-semibold text-[#161C26] dark:text-slate-100"
           >
-            导入与添加
+            {t.importModal.title}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭导入弹窗"
+            aria-label={t.importModal.closeAria}
             className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1D2430] transition-all duration-150 active:scale-90 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -205,7 +207,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               }`}
             >
               <PlusCircle className="w-4 h-4" />
-              手动输入
+              {t.importModal.tabManual}
             </button>
           </div>
         </div>
@@ -250,7 +252,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 ref={fileInputRef}
                 type="file"
                 accept=".json,application/json"
-                aria-label="选择 Bitwarden JSON 备份文件"
+                aria-label={t.importModal.fileInputAria}
                 onChange={(e) => {
                   const selected = e.target.files?.[0];
                   if (selected) setFile(selected);
@@ -260,13 +262,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               />
               <Upload className="w-6 h-6 text-[#175DDC] dark:text-[#60A5FA] mx-auto mb-2" />
               <div className="text-sm font-medium text-[#161C26] dark:text-slate-200">
-                拖拽 <code className="font-mono text-xs">.json</code> 文件到此处，或{' '}
+                {t.importModal.dropText}{' '}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="text-[#175DDC] dark:text-[#60A5FA] font-semibold hover:underline cursor-pointer"
                 >
-                  选择文件
+                  {t.importModal.chooseFile}
                 </button>
               </div>
             </div>
@@ -278,7 +280,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   htmlFor="bitwarden-json-textarea"
                   className="text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
-                  {fileName || '粘贴 Bitwarden JSON 文本'}
+                  {fileName || t.importModal.pasteLabel}
                 </label>
               </div>
               <textarea
@@ -304,7 +306,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   onChange={(e) => setMergeMode(e.target.checked)}
                   className="rounded border-slate-300 text-[#175DDC] focus:ring-[#175DDC]"
                 />
-                {mergeMode ? '合并并保留已有条目' : '已关闭合并，将替换全部条目'}
+                {mergeMode ? t.importModal.mergeLabel : t.overwrite}
               </label>}
 
               <div className="flex items-center gap-2.5">
@@ -313,7 +315,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   onClick={onClose}
                   className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 bg-[#F3F5F8] dark:bg-[#1D2430] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg hover:bg-[#E4E9F0] dark:hover:bg-[#252E3D] transition-all duration-150 active:scale-[0.97] cursor-pointer"
                 >
-                  取消
+                  {t.importModal.cancel}
                 </button>
                 <button
                   type="submit"
@@ -321,7 +323,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#175DDC] hover:bg-[#124BB3] rounded-lg shadow-xs transition-all duration-150 active:scale-[0.97] cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  确认导入
+                  {t.importModal.submitJson}
                 </button>
               </div>
             </div>
@@ -335,14 +337,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   htmlFor="manual-service-name"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
-                  服务 / 平台名称 *
+                  {t.importModal.serviceName}
                 </label>
                 <input
                   id="manual-service-name"
                   type="text"
                   value={manualName}
                   onChange={(e) => setManualName(e.target.value)}
-                  placeholder="例如: GitHub / AWS / 阿里云"
+                  placeholder={t.importModal.servicePlaceholder}
                   className="w-full text-sm bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-3 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC] dark:focus:border-[#3B82F6] transition-colors"
                 />
               </div>
@@ -351,14 +353,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   htmlFor="manual-username"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
-                  账户名 / 邮箱
+                  {t.importModal.accountName}
                 </label>
                 <input
                   id="manual-username"
                   type="text"
                   value={manualUsername}
                   onChange={(e) => setManualUsername(e.target.value)}
-                  placeholder="例如: dev@example.com"
+                  placeholder={t.importModal.accountPlaceholder}
                   className="w-full text-sm bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-3 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC] dark:focus:border-[#3B82F6] transition-colors"
                 />
               </div>
@@ -369,14 +371,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 htmlFor="manual-totp-secret"
                 className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
               >
-                TOTP 密钥 (Base32) 或 otpauth:// / steam:// 链接 *
+                {t.importModal.secretLabel}
               </label>
               <input
                 id="manual-totp-secret"
                 type="text"
                 value={manualSecret}
                 onChange={(e) => setManualSecret(e.target.value)}
-                placeholder="例如: JBSWY3DPEHPK3PXP 或 otpauth://totp/..."
+                placeholder={t.importModal.secretPlaceholder}
                 className="w-full font-mono text-sm bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-3 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC] dark:focus:border-[#3B82F6] transition-colors"
               />
             </div>
@@ -387,7 +389,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   htmlFor="manual-folder"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
-                  所属文件夹
+                  {t.table.folder}
                 </label>
                 <input
                   id="manual-folder"
@@ -402,7 +404,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   htmlFor="manual-algo"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
-                  哈希算法
+                  {t.importModal.algoLabel}
                 </label>
                 <select
                   id="manual-algo"
@@ -410,9 +412,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   onChange={(e) => setManualAlgo(e.target.value as TotpAlgorithm)}
                   className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC]"
                 >
-                  <option value="SHA1">SHA1 (默认)</option>
-                  <option value="SHA256">SHA256</option>
-                  <option value="SHA512">SHA512</option>
+                  <option value="SHA1">SHA-1</option>
+                  <option value="SHA256">SHA-256</option>
+                  <option value="SHA512">SHA-512</option>
                 </select>
               </div>
               <div>
@@ -420,7 +422,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   htmlFor="manual-digits"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
-                  验证码位数
+                  {t.importModal.digitsLabel}
                 </label>
                 <select
                   id="manual-digits"
@@ -428,8 +430,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   onChange={(e) => setManualDigits(Number(e.target.value))}
                   className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC]"
                 >
-                  <option value={6}>6 位数字</option>
-                  <option value={8}>8 位数字</option>
+                  <option value={6}>{t.digits(6)}</option>
+                  <option value={8}>{t.digits(8)}</option>
                 </select>
               </div>
               <div>
@@ -437,7 +439,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   htmlFor="manual-period"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
-                  刷新周期
+                  {t.importModal.periodLabel}
                 </label>
                 <select
                   id="manual-period"
@@ -445,8 +447,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   onChange={(e) => setManualPeriod(Number(e.target.value))}
                   className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC]"
                 >
-                  <option value={30}>30 秒</option>
-                  <option value={60}>60 秒</option>
+                  <option value={30}>{t.seconds(30)}</option>
+                  <option value={60}>{t.seconds(60)}</option>
                 </select>
               </div>
             </div>
@@ -457,14 +459,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 onClick={onClose}
                 className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 bg-[#F3F5F8] dark:bg-[#1D2430] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg hover:bg-[#E4E9F0] dark:hover:bg-[#252E3D] transition-all duration-150 active:scale-[0.97] cursor-pointer"
               >
-                取消
+                {t.importModal.cancel}
               </button>
               <button
                 type="submit"
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#175DDC] hover:bg-[#124BB3] rounded-lg shadow-xs transition-all duration-150 active:scale-[0.97] cursor-pointer"
               >
                 <PlusCircle className="w-4 h-4" />
-                添加到验证器
+                {t.importModal.submitManual}
               </button>
             </div>
           </form>

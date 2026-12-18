@@ -1,3 +1,4 @@
+import { LanguageContext } from './LanguageContext';
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
@@ -29,6 +30,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   onSelectIndex,
   onClose,
 }) => {
+  const t = React.useContext(LanguageContext);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrError, setQrError] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
@@ -63,7 +65,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          setQrError(err instanceof Error ? err.message : '二维码生成失败');
+          setQrError(t.qrError);
         }
       });
 
@@ -133,13 +135,13 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
               id="qr-modal-title"
               className="text-base font-semibold text-[#161C26] dark:text-slate-100 truncate"
             >
-              扫码迁移
+              {t.qrModal.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭二维码弹窗"
+            aria-label={t.qrModal.closeAria}
             className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1D2430] transition-all duration-150 active:scale-90 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -157,7 +159,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#161C26] dark:text-slate-200 bg-[#F3F5F8] dark:bg-[#1D2430] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg hover:bg-[#E4E9F0] dark:hover:bg-[#252E3D] disabled:opacity-40 disabled:pointer-events-none transition-all duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
-              上一个
+              {t.qrModal.prev}
             </button>
 
             <div className="text-center min-w-0 order-first w-full sm:order-none sm:w-auto sm:flex-1">
@@ -172,7 +174,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                 <span className="mx-1.5" aria-hidden="true">
                   ·
                 </span>
-                {currentItem.folderName}
+                {currentItem.folderId ? currentItem.folderName : t.sidebar.unassigned}
               </div>
             </div>
 
@@ -182,7 +184,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
               onClick={() => onSelectIndex(safeIndex + 1)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#161C26] dark:text-slate-200 bg-[#F3F5F8] dark:bg-[#1D2430] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg hover:bg-[#E4E9F0] dark:hover:bg-[#252E3D] disabled:opacity-40 disabled:pointer-events-none transition-all duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              下一个
+              {t.qrModal.next}
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -200,7 +202,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                 ) : qrDataUrl ? (
                   <img
                     src={qrDataUrl}
-                    alt={`${currentItem.name} TOTP 迁移二维码`}
+                    alt={t.card.qrAlt(currentItem.name)}
                     className="w-full h-full object-contain"
                   />
                 ) : (
@@ -213,7 +215,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                 className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-[#175DDC] dark:hover:text-[#60A5FA] transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                下载二维码
+                {t.qrModal.downloadQr}
               </button>
             </div>
 
@@ -221,7 +223,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
             <div className="sm:col-span-6 flex flex-col justify-between space-y-4">
               <div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 mb-1">
-                  当前验证码
+                  {t.qrModal.currentCode}
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <span
@@ -237,33 +239,33 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                   >
                     {copiedField === 'otp' ? (
                       <>
-                        <Check className="w-3.5 h-3.5" /> 已复制
+                        <Check className="w-3.5 h-3.5" /> {t.card.copied}
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5" /> 复制
+                        <Copy className="w-3.5 h-3.5" /> {t.card.copy}
                       </>
                     )}
                   </button>
                 </div>
                 <div className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                  剩余 {liveOtp.remainingSeconds} 秒 · 下一组 {liveOtp.formattedNextCode}
+                  {t.qrModal.remaining(liveOtp.remainingSeconds)} · {t.qrModal.next} {liveOtp.formattedNextCode}
                 </div>
               </div>
 
               <div className="border-t border-[#DCE1E8] dark:border-[#2B3445] pt-3 space-y-2 text-xs">
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                  <span>加密参数</span>
+                  <span>{t.qrModal.params}</span>
                   <span className="font-mono text-[#161C26] dark:text-slate-200 tabular-nums">
-                    {currentItem.totp.algorithm} · {currentItem.totp.digits} 位 ·{' '}
-                    {currentItem.totp.period}s
+                    {currentItem.totp.algorithm} · {t.digits(currentItem.totp.digits)} ·{' '}
+                    {t.seconds(currentItem.totp.period)}
                   </span>
                 </div>
 
                 {/* Base32 Secret */}
                 <div className="pt-1">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-slate-500 dark:text-slate-400">Base32 密钥</span>
+                    <span className="text-slate-500 dark:text-slate-400">{t.qrModal.secretLabel}</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -272,11 +274,11 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                       >
                         {showSecret ? (
                           <>
-                            <EyeOff className="w-3.5 h-3.5" /> 隐藏
+                            <EyeOff className="w-3.5 h-3.5" /> {t.qrModal.hide}
                           </>
                         ) : (
                           <>
-                            <Eye className="w-3.5 h-3.5" /> 显示
+                            <Eye className="w-3.5 h-3.5" /> {t.qrModal.show}
                           </>
                         )}
                       </button>
@@ -285,7 +287,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                         onClick={() => handleCopy(currentItem.totp.secret, 'secret')}
                         className="inline-flex items-center gap-1 text-[#175DDC] dark:text-[#60A5FA] hover:underline cursor-pointer"
                       >
-                        {copiedField === 'secret' ? '已复制' : '复制密钥'}
+                        {copiedField === 'secret' ? t.card.copied : t.qrModal.copySecret}
                       </button>
                     </div>
                   </div>
@@ -302,7 +304,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
           {/* Standard otpauth:// URI bar */}
           <div className="mt-4">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-              <span>标准 otpauth:// 迁移链接</span>
+              <span>{t.qrModal.uriLabel}</span>
               <button
                 type="button"
                 onClick={() => handleCopy(currentItem.otpauthUri, 'uri')}
@@ -310,11 +312,11 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
               >
                 {copiedField === 'uri' ? (
                   <>
-                    <Check className="w-3.5 h-3.5" /> 已复制 URI
+                    <Check className="w-3.5 h-3.5" /> {t.card.copied}
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5" /> 复制完整 URI
+                    <Copy className="w-3.5 h-3.5" /> {t.qrModal.copyUri}
                   </>
                 )}
               </button>
@@ -329,7 +331,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
         {items.length > 1 && (
           <div className="px-6 py-3 bg-[#F3F5F8]/70 dark:bg-[#121721]/80 border-t border-[#DCE1E8] dark:border-[#2B3445] flex items-center justify-between gap-4">
             <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-              快速切换账户:
+              {t.qrModal.quickJump}
             </span>
             <div className="flex items-center gap-1.5 overflow-x-auto py-1">
               {items.map((item, idx) => (

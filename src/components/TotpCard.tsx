@@ -1,3 +1,4 @@
+import { LanguageContext } from './LanguageContext';
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
@@ -38,6 +39,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
   onToggleFavorite,
   onDeleteItem,
 }) => {
+  const t = React.useContext(LanguageContext);
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
   const [inlineQrUrl, setInlineQrUrl] = useState<string>('');
@@ -149,7 +151,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
           <button
             type="button"
             onClick={() => onToggleFavorite(item.id)}
-            aria-label={item.favorite ? `取消收藏 ${item.name}` : `收藏 ${item.name}`}
+            aria-label={item.favorite ? t.card.unfavoriteAria(item.name) : t.card.favoriteAria(item.name)}
             className={`p-1.5 rounded-md transition-all duration-150 active:scale-90 cursor-pointer ${
               item.favorite
                 ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40'
@@ -164,7 +166,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
           <button
             type="button"
             onClick={() => onDeleteItem(item.id)}
-            aria-label={`移除 ${item.name}`}
+            aria-label={t.card.deleteAria(item.name)}
             className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-all duration-150 active:scale-90 opacity-70 group-hover:opacity-100 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
@@ -179,7 +181,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
             <button
               type="button"
               onClick={handleCopyOtp}
-              aria-label={`复制 ${item.name} 的验证码 ${otp.code}`}
+              aria-label={t.card.copyAria(item.name, otp.code)}
               className="text-left group/code focus:outline-none active:scale-[0.98] transition-transform duration-150 cursor-pointer"
             >
               <span
@@ -198,7 +200,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
             </button>
 
             <span
-              title="下一周期验证码"
+              title={t.card.nextCodeTitle}
               aria-hidden={!showNextBadge}
               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F3F5F8] dark:bg-[#161C26] border border-[#DCE1E8]/70 dark:border-[#2B3445] text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums select-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 showNextBadge
@@ -214,7 +216,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
           {/* Per-Card Circular Lifecycle Ring with Uniform Linear Drain */}
           <div
             data-testid={`totp-ring-${item.id}`}
-            title={`剩余 ${otp.remainingSeconds} 秒`}
+            title={t.card.remainingTitle(otp.remainingSeconds)}
             className="relative w-10 h-10 flex items-center justify-center shrink-0 select-none"
           >
             <svg
@@ -293,7 +295,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
                 {inlineQrUrl ? (
                   <img
                     src={inlineQrUrl}
-                    alt={`${item.name} 迁移二维码`}
+                    alt={t.card.qrAlt(item.name)}
                     className="w-36 h-36 object-contain"
                   />
                 ) : (
@@ -319,12 +321,12 @@ export const TotpCard: React.FC<TotpCardProps> = ({
           {copiedOtp ? (
             <>
               <Check className="w-3.5 h-3.5" />
-              已复制
+              {t.card.copied}
             </>
           ) : (
             <>
               <Copy className="w-3.5 h-3.5" />
-              复制
+              {t.card.copy}
             </>
           )}
         </button>
@@ -333,7 +335,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
           <button
             type="button"
             onClick={() => setShowSecret((v) => !v)}
-            aria-label={showSecret ? `隐藏 ${item.name} 密钥` : `查看 ${item.name} 密钥`}
+            aria-label={showSecret ? t.card.hideSecretAria(item.name) : t.card.showSecretAria(item.name)}
             className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md transition-all duration-150 active:scale-[0.96] whitespace-nowrap shrink-0 cursor-pointer ${
               showSecret
                 ? 'bg-[#EBF2FC] text-[#175DDC] dark:bg-[#175DDC]/25 dark:text-[#60A5FA]'
@@ -341,7 +343,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
             }`}
           >
             {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            密钥
+            {t.card.secret}
           </button>
 
           <button
@@ -355,17 +357,17 @@ export const TotpCard: React.FC<TotpCardProps> = ({
             }`}
           >
             <QrCode className="w-3.5 h-3.5" />
-            二维码
+            {t.card.qr}
           </button>
 
           <button
             type="button"
             onClick={() => onOpenQrModal(item.id)}
-            aria-label={`打开 ${item.name} 扫码弹窗`}
+            aria-label={t.card.expandQrAria(item.name)}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#175DDC] dark:text-[#60A5FA] hover:bg-[#EBF2FC] dark:hover:bg-[#175DDC]/20 rounded-md transition-all duration-150 active:scale-[0.96] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            大图
+            {t.card.expandQr}
           </button>
         </div>
       </div>

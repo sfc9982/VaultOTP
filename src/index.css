@@ -178,7 +178,7 @@ button:focus-visible, .code-list:focus-visible, .animate-modal-panel :is(input, 
 .search-box input { min-width: 0; flex: 1; height: 40px; color: var(--ink); outline: none; }
 .search-box input::placeholder { color: var(--muted); }
 kbd { font: 12px var(--font-sans); border: 1px solid var(--line); background: var(--panel); padding: 2px 6px; border-radius: 4px; }
-.theme { margin-left: auto; padding: 10px; color: var(--muted); border-radius: 8px; }
+.theme { padding: 10px; color: var(--muted); border-radius: 8px; }
 .theme svg { width: 21px; height: 21px; }
 .vault { max-width: 1640px; margin: auto; padding-block: 32px; }
 .heading { justify-content: space-between; margin-bottom: 22px; gap: 12px; }
@@ -289,3 +289,17 @@ body:has([aria-modal=true]) { overflow: hidden; }
 }
 .site-icon:has(img) { background: white; }
 .site-icon img { width: 21px; height: 21px; object-fit: contain; }
+
+.locale-picker { position: relative; display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); }
+.locale-picker select { padding: 8px 2px; cursor: pointer; background: var(--panel); }
+.locale-picker:focus-within { outline: 2px solid var(--accent); border-radius: 5px; }
+.sidebar button, .side-bottom div { text-align: start; }
+.heading { flex-wrap: wrap; }
+.cards article > div:last-child > div { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .locale-picker { padding: 10px 4px; }
+  .locale-picker select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+  .topbar { gap: 4px; }
+  .animate-modal-panel form { overflow-wrap: anywhere; }
+  .animate-modal-panel button { white-space: normal; }
+}
