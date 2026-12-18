@@ -1,0 +1,18 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+*.tsbuildinfo
+.idea/
+.vscode/
+Thumbs.db
+
+# Local vault exports and migration codes
+bitwarden*.json
+vaultotp*.json
+*-totp-qr.png
+backups/
