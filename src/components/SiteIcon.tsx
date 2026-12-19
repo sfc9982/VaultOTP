@@ -11,11 +11,12 @@ const serviceDomains = new Map([
 function iconDomain(item: VaultTotpItem) {
   const service = item.name.trim().toLowerCase();
   const domain = item.domain?.toLowerCase() || serviceDomains.get(service)
-    || serviceDomains.get(item.totp.issuer.toLowerCase()) || service;
+    || serviceDomains.get(item.totp.issuer.toLowerCase());
+  if (!domain) return null;
   // Only send hostnames, excluding IP addresses, local names and non-web URIs.
   if (item.uri?.includes('://') && !/^https?:\/\//i.test(item.uri)) return null;
-  if (!/^(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$/.test(domain)) return null;
-  if (/\.(local|internal|lan|home|localhost|test|invalid|example|arpa)$/.test(domain)) return null;
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) return null;
+  if (/\.(local|internal|lan|home|localhost|test|invalid|example|arpa|corp|intra)$/.test(domain)) return null;
   return domain;
 }
 

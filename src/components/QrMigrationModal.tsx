@@ -1,5 +1,6 @@
 import { LanguageContext } from './LanguageContext';
-import React, { useEffect, useState } from 'react';
+import { useClockMs } from './ClockContext';
+import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   X,
@@ -14,11 +15,11 @@ import {
 } from 'lucide-react';
 import { VaultTotpItem } from '../utils/bitwardenParser';
 import { generateTotp } from '../utils/totp';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface QrMigrationModalProps {
   items: VaultTotpItem[];
   activeIndex: number;
-  nowMs: number;
   onSelectIndex: (index: number) => void;
   onClose: () => void;
 }
@@ -26,15 +27,16 @@ interface QrMigrationModalProps {
 export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   items,
   activeIndex,
-  nowMs,
   onSelectIndex,
   onClose,
 }) => {
   const t = React.useContext(LanguageContext);
+  const nowMs = useClockMs();
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrError, setQrError] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<'uri' | 'secret' | 'otp' | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const safeIndex = Math.max(0, Math.min(activeIndex, items.length - 1));
   const currentItem = items[safeIndex];
@@ -42,7 +44,17 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   useEffect(() => {
     setShowSecret(false);
     setCopiedField(null);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
   }, [safeIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!currentItem) return;
@@ -63,7 +75,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
           setQrError(null);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (!cancelled) {
           setQrError(t.qrError);
         }
@@ -72,7 +84,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [currentItem]);
+  }, [currentItem, t.qrError]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -93,28 +105,30 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   const liveOtp = generateTotp(currentItem.totp, nowMs);
 
   const handleCopy = async (text: string, field: 'uri' | 'secret' | 'otp') => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     setCopiedField(field);
-    setTimeout(() => setCopiedField(null), 1800);
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedField(null);
+      copyTimerRef.current = null;
+    }, 1800);
   };
 
   const handleDownloadQr = () => {
-    if (!qrDataUrl) return;
+    if (!qrDataUrl || qrError) return;
     const a = document.createElement('a');
     a.href = qrDataUrl;
-    const safeName = currentItem.name.replace(/[^a-zA-Z0-9_-]/g, '_') || 'totp';
+    const safeName =
+      currentItem.name.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || 'totp';
     a.download = `${safeName}-totp-qr.png`;
     a.click();
   };
+
+  const maskedOtpauthUri = currentItem.otpauthUri.replace(
+    /([?&]secret=)[^&]*/i,
+    '$1••••••••••••'
+  );
 
   return (
     <div
@@ -211,8 +225,9 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
               </div>
               <button
                 type="button"
+                disabled={!qrDataUrl || Boolean(qrError)}
                 onClick={handleDownloadQr}
-                className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-[#175DDC] dark:hover:text-[#60A5FA] transition-colors cursor-pointer"
+                className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-[#175DDC] dark:hover:text-[#60A5FA] disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 {t.qrModal.downloadQr}
@@ -249,7 +264,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                   </button>
                 </div>
                 <div className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                  {t.qrModal.remaining(liveOtp.remainingSeconds)} · {t.qrModal.next} {liveOtp.formattedNextCode}
+                  {t.qrModal.remaining(liveOtp.remainingSeconds)} · {t.nextCodeLabel} {liveOtp.formattedNextCode}
                 </div>
               </div>
 
@@ -292,9 +307,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                     </div>
                   </div>
                   <div className="font-mono text-xs bg-white dark:bg-[#161C26] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-1.5 text-[#161C26] dark:text-slate-200 break-all select-all">
-                    {showSecret
-                      ? currentItem.totp.secret
-                      : `${currentItem.totp.secret.slice(0, 4)} •••• •••• ${currentItem.totp.secret.slice(-4)}`}
+                    {showSecret ? currentItem.totp.secret : '••••••••••••'}
                   </div>
                 </div>
               </div>
@@ -322,7 +335,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
               </button>
             </div>
             <div className="font-mono text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-3 py-2 text-slate-600 dark:text-slate-400 truncate select-all">
-              {currentItem.otpauthUri}
+              {showSecret ? currentItem.otpauthUri : maskedOtpauthUri}
             </div>
           </div>
         </div>

@@ -9,6 +9,20 @@ export const LOCALE_OPTIONS: { value: Locale; label: string }[] = [
 
 export interface Translations {
   appTitle: string;
+  settings: string;
+  appearance: string;
+  privacy: string;
+  data: string;
+  details: string;
+  edit: string;
+  save: string;
+  saved: string;
+  website: string;
+  urlError: string;
+  name: string;
+  username: string;
+  favorite: string;
+  storage: string;
   openMenu: string;
   closeMenu: string;
   vault: string;
@@ -35,6 +49,11 @@ export interface Translations {
   missingItems: string;
   unnamed: string;
   unnamedFolder: string;
+  nextCodeLabel: string;
+  skippedNotice: (count: number) => string;
+  storageError: string;
+  fileTooLarge: string;
+  uriOverridesParams: string;
   header: {
     batchQr: string;
     addKey: string;
@@ -160,6 +179,20 @@ export interface Translations {
 export const TRANSLATIONS: Record<Locale, Translations> = {
   'zh-CN': {
     appTitle: 'TOTP 验证器与二维码迁移',
+    settings: '设置',
+    appearance: '外观',
+    privacy: '隐私',
+    data: '数据管理',
+    details: '条目详情',
+    edit: '编辑条目',
+    save: '保存',
+    saved: '已保存更改',
+    website: '网站地址',
+    urlError: '请输入有效的 HTTP 或 HTTPS 网址。',
+    name: '名称',
+    username: '账号',
+    favorite: '收藏',
+    storage: '此浏览器以明文保存密钥。导出的 JSON 包含全部密钥。',
     openMenu: '打开导航',
     closeMenu: '关闭导航',
     vault: '我的验证器',
@@ -169,14 +202,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     local: '密钥仅存于此浏览器',
     clearSearch: '清除搜索',
     count: (value) => `${value} 个条目`,
-    intro: '从 Bitwarden 导入 JSON 备份，或手动添加验证密钥。',
+    intro: '从 Bitwarden 导入 JSON 备份，或手动添加密钥。',
     drag: '也可以将 JSON 文件拖到此处',
     noFavorites: '暂无收藏',
     starHint: '点击条目旁的星标，即可在这里快速找到它。',
-    searchHint: '试试其他服务名称、账号或域名。',
-    remove: (value) => `移除「${value}」的验证密钥？此操作无法撤销。`,
-    clearAll: (value) => `清空本浏览器中的全部 ${value} 个验证密钥？此操作无法撤销。`,
-    replace: (value) => `用导入的 ${value} 个条目替换所有现有密钥？此操作无法撤销。`,
+    searchHint: '试试其他名称、账号或域名。',
+    remove: (value) => `移除「${value}」的密钥？此操作无法撤销。`,
+    clearAll: (value) => `清空本浏览器中的全部 ${value} 个密钥？此操作无法撤销。`,
+    replace: (value) => `用导入的 ${value} 个条目替换现有全部条目？此操作无法撤销。`,
     overwrite: '已关闭合并，将替换全部条目',
     digits: (value) => `${value} 位`,
     seconds: (value) => `${value} 秒`,
@@ -186,6 +219,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     missingItems: 'Bitwarden JSON 缺少 items 数组。',
     unnamed: '未命名条目',
     unnamedFolder: '未命名文件夹',
+    nextCodeLabel: '下一组',
+    skippedNotice: (count) => `已跳过 ${count} 个无效条目`,
+    storageError: '无法保存到浏览器本地存储，刷新页面后更改可能丢失。',
+    fileTooLarge: '文件过大，请选择不超过 10 MB 的 JSON 文件。',
+    uriOverridesParams: '已从 URI 读取算法、位数和周期参数。',
     header: {
       batchQr: '批量扫码迁移',
       addKey: '添加密钥',
@@ -309,6 +347,20 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
   en: {
     appTitle: 'TOTP Authenticator & QR Migration',
+    settings: 'Settings',
+    appearance: 'Appearance',
+    privacy: 'Privacy',
+    data: 'Data management',
+    details: 'Account details',
+    edit: 'Edit account',
+    save: 'Save',
+    saved: 'Changes saved',
+    website: 'Website',
+    urlError: 'Enter a valid HTTP or HTTPS address.',
+    name: 'Name',
+    username: 'Username',
+    favorite: 'Favorite',
+    storage: 'This browser stores keys in plain text. Exported JSON includes all keys.',
     openMenu: 'Open navigation',
     closeMenu: 'Close navigation',
     vault: 'My authenticator',
@@ -335,6 +387,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     missingItems: 'The Bitwarden JSON file must contain an items array.',
     unnamed: 'Unnamed item',
     unnamedFolder: 'Unnamed folder',
+    nextCodeLabel: 'Next',
+    skippedNotice: (count) => `Skipped ${count} invalid item${count === 1 ? '' : 's'}`,
+    storageError: 'Could not save to browser storage. Changes may be lost after reloading.',
+    fileTooLarge: 'File is too large. Choose a JSON file under 10 MB.',
+    uriOverridesParams: 'Algorithm, digits, and period are taken from the URI.',
     header: {
       batchQr: 'Batch QR Migration',
       addKey: 'Add Key',
@@ -458,6 +515,20 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
   'zh-TW': {
     appTitle: 'TOTP 驗證器與 QR 碼移轉',
+    settings: '設定',
+    appearance: '外觀',
+    privacy: '隱私',
+    data: '資料管理',
+    details: '帳號詳細資料',
+    edit: '編輯帳號',
+    save: '儲存',
+    saved: '已儲存變更',
+    website: '網站網址',
+    urlError: '請輸入有效的 HTTP 或 HTTPS 網址。',
+    name: '名稱',
+    username: '使用者名稱',
+    favorite: '收藏',
+    storage: '此瀏覽器以明文儲存金鑰。匯出的 JSON 包含所有金鑰。',
     openMenu: '開啟導覽',
     closeMenu: '關閉導覽',
     vault: '我的驗證器',
@@ -484,6 +555,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     missingItems: 'Bitwarden JSON 缺少 items 陣列。',
     unnamed: '未命名項目',
     unnamedFolder: '未命名資料夾',
+    nextCodeLabel: '下一組',
+    skippedNotice: (count) => `已略過 ${count} 個無效項目`,
+    storageError: '無法儲存至瀏覽器本機儲存空間，重新整理後變更可能會遺失。',
+    fileTooLarge: '檔案過大，請選擇不超過 10 MB 的 JSON 檔案。',
+    uriOverridesParams: '已從 URI 讀取演算法、位數與週期參數。',
     header: {
       batchQr: '批次移轉',
       addKey: '新增金鑰',
@@ -536,7 +612,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       deleteAria: (name) => `移除 ${name}`,
       remainingTitle: (sec) => `剩餘 ${sec} 秒`,
       nextCodeTitle: '下一週期驗證碼',
-      qrAlt: (name) => `${name} 轉移二維碼`,
+      qrAlt: (name) => `${name} 轉移 QR 碼`,
     },
     table: {
       fav: '星號',
@@ -547,12 +623,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       actions: '操作',
     },
     notices: {
-      importedCount: (count) => `已匯入 ${count} 個權杖`,
-      mergedCount: (count) => `已合併 ${count} 個權杖`,
+      importedCount: (count) => `已匯入 ${count} 個項目`,
+      mergedCount: (count) => `已合併 ${count} 個項目`,
       addedItem: (name) => `已新增「${name}」`,
       deletedItem: (name) => `已移除「${name}」`,
       exportedCount: (count) => `已匯出 ${count} 個項目`,
-      cleared: '已清空密碼庫',
+      cleared: '已清空驗證器',
       noTotpInFile: (file) => `「${file}」中未找到 TOTP 金鑰`,
       parseFailed: 'JSON 解析失敗',
       close: '關閉',
@@ -607,6 +683,20 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
   ja: {
     appTitle: 'TOTP 認証と QR コード移行',
+    settings: '設定',
+    appearance: '外観',
+    privacy: 'プライバシー',
+    data: 'データ管理',
+    details: 'アカウント詳細',
+    edit: 'アカウントを編集',
+    save: '保存',
+    saved: '変更を保存しました',
+    website: 'ウェブサイト',
+    urlError: '有効な HTTP または HTTPS の URL を入力してください。',
+    name: '名前',
+    username: 'ユーザー名',
+    favorite: 'お気に入り',
+    storage: '鍵はブラウザーに平文で保存されます。エクスポートした JSON にはすべての鍵が含まれます。',
     openMenu: 'ナビゲーションを開く',
     closeMenu: 'ナビゲーションを閉じる',
     vault: '認証アプリ',
@@ -633,6 +723,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     missingItems: 'Bitwarden JSON に items 配列がありません。',
     unnamed: '名称未設定',
     unnamedFolder: '名称未設定のフォルダー',
+    nextCodeLabel: '次のコード',
+    skippedNotice: (count) => `無効な ${count} 件をスキップしました`,
+    storageError: 'ブラウザーのストレージに保存できませんでした。再読み込みすると変更が失われる可能性があります。',
+    fileTooLarge: 'ファイルが大きすぎます。10 MB 以下の JSON ファイルを選択してください。',
+    uriOverridesParams: 'アルゴリズム、桁数、周期は URI から読み取られます。',
     header: {
       batchQr: 'QR コード移行',
       addKey: 'キー追加',
@@ -696,8 +791,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       actions: '操作',
     },
     notices: {
-      importedCount: (count) => `${count} 件のトークンを読み込みました`,
-      mergedCount: (count) => `${count} 件のトークンを統合しました`,
+      importedCount: (count) => `${count} 件を読み込みました`,
+      mergedCount: (count) => `${count} 件を統合しました`,
       addedItem: (name) => `「${name}」を追加しました`,
       deletedItem: (name) => `「${name}」を削除しました`,
       exportedCount: (count) => `${count} 件の項目を出力しました`,

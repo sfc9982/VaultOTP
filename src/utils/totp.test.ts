@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import {
   cleanBase32Secret,
   decodeBase32,
@@ -11,6 +12,7 @@ import {
   parseBitwardenJson,
   exportToBitwardenJson,
 } from './bitwardenParser';
+import { resolveLocale, TRANSLATIONS } from './i18n';
 
 test('Base32 cleaning and decoding handles spaces, hyphens, and lowercase', () => {
   const raw = 'jbsw y3dp-ehpk 3pxp===';
@@ -138,8 +140,172 @@ test('parseBitwardenJson parses folders, extracts TOTP items, and rejects encryp
   assert.throws(
     () =>
       parseBitwardenJson(
-        JSON.stringify({ encrypted: true, passwordProtected: true, data: 'abc' })
+        JSON.stringify({ encrypted: true, passwordProtected: true, data: 'abc' }),
+        'encrypted.json',
+        TRANSLATIONS['zh-CN']
       ),
     /加密导出/
   );
+  assert.throws(
+    () =>
+      parseBitwardenJson(
+        JSON.stringify({ encrypted: true, passwordProtected: true, data: 'abc' })
+      ),
+    /unencrypted/i
+  );
+});
+
+test('RFC 6238 SHA-256 and SHA-512 test vectors match official specification', () => {
+  const vectors: Array<['SHA256' | 'SHA512', string, number, string]> = [
+    ['SHA256', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA', 59, '46119246'],
+    ['SHA256', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA', 1111111109, '68084774'],
+    ['SHA256', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA', 1234567890, '91819424'],
+    ['SHA256', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA', 20000000000, '77737706'],
+    ['SHA512', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA', 59, '90693936'],
+    ['SHA512', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA', 1111111109, '25091201'],
+    ['SHA512', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA', 1234567890, '93441116'],
+    ['SHA512', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA', 20000000000, '47863826'],
+  ];
+
+  for (const [algorithm, secret, timeSec, expected] of vectors) {
+    const res = generateTotp(
+      { secret, issuer: 'RFC6238', account: 'test@ietf.org', algorithm, digits: 8, period: 30 },
+      timeSec * 1000
+    );
+    assert.equal(res.code, expected);
+  }
+});
+
+test('Steam Guard code matches reference HMAC-SHA1 calculation', () => {
+  const secret = 'JBSWY3DPEHPK3PXP';
+  const ts = 1700000000000;
+  const counter = Math.floor(Math.floor(ts / 1000) / 30);
+  const counterBuf = Buffer.alloc(8);
+  counterBuf.writeBigUInt64BE(BigInt(counter));
+  const digest = crypto.createHmac('sha1', Buffer.from(decodeBase32(secret))).update(counterBuf).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  let full =
+    ((digest[offset] & 0x7f) << 24) |
+    (digest[offset + 1] << 16) |
+    (digest[offset + 2] << 8) |
+    digest[offset + 3];
+  const alphabet = '23456789BCDFGHJKMNPQRTVWXY';
+  let expected = '';
+  for (let i = 0; i < 5; i++) {
+    expected += alphabet[full % alphabet.length];
+    full = Math.floor(full / alphabet.length);
+  }
+
+  const parsed = parseTotpField(`steam://${secret}?extra=1`, 'Steam', 'gamer');
+  assert.equal(parsed.isSteam, true);
+  assert.equal(generateTotp(parsed, ts).code, expected);
+
+  const encoderSteam = parseTotpField(
+    `otpauth://totp/Game:alice?secret=${secret}&issuer=MyGame&digits=5&encoder=steam`,
+    'Game'
+  );
+  assert.equal(encoderSteam.isSteam, true);
+  assert.equal(encoderSteam.digits, 5);
+});
+
+test('decodeBase32 and parseTotpField reject invalid secrets and unsupported URIs', () => {
+  assert.throws(() => decodeBase32(''), /empty/i);
+  assert.throws(() => decodeBase32('A'), /too short/i);
+  assert.throws(() => parseTotpField('otpauth://hotp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&counter=1', 'GitHub'), /HOTP/i);
+  assert.throws(() => parseTotpField('otpauth://totp/Bad:a%ZZ?secret=JBSWY3DPEHPK3PXP', 'Bad'), /percent-encoding/i);
+  assert.throws(() => parseTotpField('otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&algorithm=MD5', 'GitHub'), /algorithm/i);
+  assert.throws(() => parseTotpField('otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&digits=10', 'GitHub'), /digits/i);
+  assert.throws(() => parseTotpField('otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&period=0', 'GitHub'), /period/i);
+  assert.throws(() => parseTotpField('https://example.com?secret=JBSWY3DPEHPK3PXP', 'Site'), /Base32/i);
+
+  const spaceUri = buildOtpauthUri({
+    secret: 'JBSWY3DPEHPK3PXP',
+    issuer: 'My Service',
+    account: 'alice smith@example.com',
+    algorithm: 'SHA1',
+    digits: 6,
+    period: 30,
+  });
+  assert.ok(spaceUri.includes('issuer=My%20Service'));
+  assert.ok(!spaceUri.includes('issuer=My+Service'));
+
+  const noNext = generateTotp(
+    {
+      secret: 'JBSWY3DPEHPK3PXP',
+      issuer: 'GitHub',
+      account: 'alice',
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+    },
+    1700000000000,
+    { includeNext: false }
+  );
+  assert.equal(noNext.code.length, 6);
+  assert.equal(noNext.nextCode, '');
+  assert.equal(noNext.formattedNextCode, '');
+});
+
+test('parseBitwardenJson handles malformed fields, orphan folders, and colliding collection IDs', () => {
+  const parsed = parseBitwardenJson(
+    JSON.stringify({
+      encrypted: false,
+      folders: [{ id: 'shared-id', name: 'Work Folder' }],
+      collections: [{ id: 'shared-id', name: 'Org Collection' }],
+      items: [
+        { id: 123, name: 456, folderId: 'shared-id', notes: 789, login: { username: 101, uris: [{ uri: 202 }], totp: 'JBSWY3DPEHPK3PXP' } },
+        { id: 'bad-totp', name: 'Bad Type', login: { totp: 12345 } },
+        { id: 'orphan', name: 'Orphan', folderId: 'missing-folder', login: { totp: 'JBSWY3DPEHPK3PXP' } },
+        { id: 'col-item', name: 'Col Item', collectionIds: ['shared-id'], login: { totp: 'JBSWY3DPEHPK3PXP' } },
+      ],
+    })
+  );
+
+  assert.equal(parsed.totpItemsCount, 3);
+  assert.equal(parsed.skippedInvalidTotp.length, 1);
+  assert.equal(parsed.items[0].folderName, 'Work Folder');
+  assert.equal(parsed.items[0].notes, null);
+  assert.equal(parsed.items[1].folderId, null);
+  assert.equal(parsed.items[2].folderName, 'Org Collection');
+  assert.notEqual(parsed.items[0].folderId, parsed.items[2].folderId);
+
+  const exported = JSON.parse(exportToBitwardenJson(parsed.items)) as { folders: Array<{ id: string; name: string }> };
+  assert.equal(exported.folders.some((f) => f.id === 'missing-folder'), false);
+});
+
+test('resolveLocale selects saved or browser locale with English fallback', () => {
+  assert.equal(resolveLocale('ja', ['en-US']), 'ja');
+  assert.equal(resolveLocale(null, ['zh-TW']), 'zh-TW');
+  assert.equal(resolveLocale(null, ['zh-Hant-HK']), 'zh-TW');
+  assert.equal(resolveLocale(null, ['zh-Hans']), 'zh-CN');
+  assert.equal(resolveLocale(null, ['fr-FR']), 'en');
+});
+
+test('Bitwarden JSON round-trip preserves secondary URIs and match modes', () => {
+  const parsed = parseBitwardenJson(
+    JSON.stringify({
+      encrypted: false,
+      items: [
+        {
+          id: 'multi-uri',
+          name: 'Multi',
+          login: {
+            uris: [
+              { match: 1, uri: 'https://primary.example.com' },
+              { match: 3, uri: 'https://secondary.example.com/login' },
+            ],
+            totp: 'JBSWY3DPEHPK3PXP',
+          },
+        },
+      ],
+    })
+  );
+
+  const exported = JSON.parse(exportToBitwardenJson(parsed.items)) as {
+    items: Array<{ login: { uris: Array<{ match: number | null; uri: string }> } }>;
+  };
+  assert.deepEqual(exported.items[0].login.uris, [
+    { match: 1, uri: 'https://primary.example.com' },
+    { match: 3, uri: 'https://secondary.example.com/login' },
+  ]);
 });

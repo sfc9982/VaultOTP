@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Upload,
   Search,
@@ -14,7 +14,6 @@ import {
   List,
   Plus,
   Download,
-  Trash2,
   CheckCircle2,
   Sun,
   Moon,
@@ -25,20 +24,30 @@ import {
   Monitor,
   KeyRound,
   SearchX,
-  Languages,
+  Settings,
+  ChevronDown,
 } from 'lucide-react';
 import {
   BitwardenParseResult,
   exportToBitwardenJson,
   VaultTotpItem,
 } from './utils/bitwardenParser';
+import { buildOtpauthUri, decodeBase32 } from './utils/totp';
 import { TotpCard } from './components/TotpCard';
 import { TotpTableView } from './components/TotpTableView';
-import { QrMigrationModal } from './components/QrMigrationModal';
-import { ImportModal } from './components/ImportModal';
+import { ClockProvider } from './components/ClockContext';
 
 import { LOCALE_OPTIONS, TRANSLATIONS, resolveLocale } from './utils/i18n';
 import { LanguageContext } from './components/LanguageContext';
+
+import { AccountDialog, VaultDialog } from './components/AccountDialog';
+
+const ImportModal = lazy(() =>
+  import('./components/ImportModal').then((m) => ({ default: m.ImportModal }))
+);
+const QrMigrationModal = lazy(() =>
+  import('./components/QrMigrationModal').then((m) => ({ default: m.QrMigrationModal }))
+);
 
 const STORAGE_KEY = 'vaultotp_bitwarden_state_v2';
 
@@ -56,6 +65,57 @@ function preference(key: string) {
   try { return localStorage.getItem('vaultotp_' + key); } catch { return null; }
 }
 
+function isValidVaultItem(value: unknown): value is VaultTotpItem {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<VaultTotpItem>;
+  if (
+    typeof item.id !== 'string' ||
+    typeof item.name !== 'string' ||
+    typeof item.username !== 'string' ||
+    typeof item.folderName !== 'string' ||
+    !item.totp ||
+    typeof item.totp !== 'object' ||
+    typeof item.totp.secret !== 'string' ||
+    !['SHA1', 'SHA256', 'SHA512'].includes(item.totp.algorithm) ||
+    !Number.isInteger(item.totp.digits) ||
+    item.totp.digits < 1 ||
+    item.totp.digits > 10 ||
+    typeof item.totp.period !== 'number' ||
+    !Number.isFinite(item.totp.period) ||
+    item.totp.period <= 0
+  ) {
+    return false;
+  }
+  try {
+    decodeBase32(item.totp.secret);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hydrateVaultItem(item: VaultTotpItem): VaultTotpItem {
+  return {
+    ...item,
+    folderId: item.folderId === 'folder-manual' ? 'manual:' + item.folderName : item.folderId,
+    rawTotp: typeof item.rawTotp === 'string' ? item.rawTotp : '',
+    otpauthUri:
+      typeof item.otpauthUri === 'string' && item.otpauthUri
+        ? item.otpauthUri
+        : buildOtpauthUri(item.totp),
+  };
+}
+
+function serializeVaultState(state: BitwardenParseResult): string {
+  return JSON.stringify({
+    totalItemsInBackup: state.totalItemsInBackup,
+    loginItemsInBackup: state.loginItemsInBackup,
+    totpItemsCount: state.totpItemsCount,
+    sourceLabel: state.sourceLabel,
+    items: state.items.map(({ otpauthUri: _otpauthUri, rawTotp: _rawTotp, ...rest }) => rest),
+  });
+}
+
 export default function App() {
   const [locale, setLocale] = useState(() => resolveLocale(preference('locale'), navigator.languages));
   const t = TRANSLATIONS[locale];
@@ -71,10 +131,11 @@ export default function App() {
         const parsedSaved = JSON.parse(saved) as BitwardenParseResult;
         if (parsedSaved && Array.isArray(parsedSaved.items)) {
           return {
+            ...EMPTY_VAULT_STATE,
             ...parsedSaved,
-            items: parsedSaved.items.map(item => item.folderId === 'folder-manual'
-              ? { ...item, folderId: 'manual:' + item.folderName }
-              : item),
+            items: parsedSaved.items
+              .filter(isValidVaultItem)
+              .map(hydrateVaultItem),
           };
         }
       }
@@ -86,7 +147,6 @@ export default function App() {
 
   const [darkMode, setDarkMode] = useState(() => preference('theme') === 'dark');
   const [showIcons, setShowIcons] = useState(() => preference('icons') !== 'off');
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedFolderId, setSelectedFolderId] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>(() => preference('view') === 'grid' ? 'grid' : 'table');
@@ -103,9 +163,21 @@ export default function App() {
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusOrigin = useRef<HTMLElement | null>(null);
-  const modalOpen = importModalTab !== null || qrModalIndex !== null;
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const storageWarnedRef = useRef(false);
+  const [settings, setSettings] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => preference('folders') === 'collapsed');
+  const [account, setAccount] = useState<VaultTotpItem | null>(null);
+  const modalOpen = settings || !!account || importModalTab !== null || qrModalIndex !== null;
 
   useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (settings || account) return;
     if (modalOpen) {
       const firstField = document.getElementById('manual-service-name');
       (firstField ?? document.querySelector<HTMLElement>('[role="dialog"] button'))?.focus();
@@ -113,7 +185,7 @@ export default function App() {
       focusOrigin.current.focus();
       focusOrigin.current = null;
     }
-  }, [modalOpen]);
+  }, [modalOpen, settings, account]);
 
   useEffect(() => {
     if (modalOpen) return;
@@ -146,23 +218,27 @@ export default function App() {
     }
   }, [darkMode]);
 
-  // Persist current items to localStorage
+  const showTransientNotice = (msg: string) => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setBannerNotice(msg);
+    noticeTimerRef.current = setTimeout(() => {
+      setBannerNotice((prev) => (prev === msg ? null : prev));
+      noticeTimerRef.current = null;
+    }, 3500);
+  };
+
+  // Persist compact vault snapshot to localStorage (omits derived/ephemeral fields)
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(vaultState));
+      localStorage.setItem(STORAGE_KEY, serializeVaultState(vaultState));
+      storageWarnedRef.current = false;
     } catch {
-      // ignore quota error
+      if (!storageWarnedRef.current) {
+        storageWarnedRef.current = true;
+        showTransientNotice(t.storageError);
+      }
     }
-  }, [vaultState]);
-
-  // 1-second synchronized tick timer (only updates React state when the integer second changes)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const currentSecMs = Math.floor(Date.now() / 1000) * 1000;
-      setNowMs((prev) => (Math.floor(prev / 1000) * 1000 !== currentSecMs ? currentSecMs : prev));
-    }, 250);
-    return () => clearInterval(timer);
-  }, []);
+  }, [vaultState, t.storageError]);
 
   // Recompute folders dynamically when items are modified
   const computedFolders = useMemo(() => {
@@ -188,6 +264,19 @@ export default function App() {
     [vaultState.items]
   );
 
+  // Pre-indexed lowercase search text per item for instant filtering on large vaults
+  const searchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of vaultState.items) {
+      const folderLabel = item.folderId ? item.folderName : t.sidebar.unassigned;
+      map.set(
+        item.id,
+        `${item.name}\0${item.username}\0${folderLabel}\0${item.domain ?? ''}\0${item.totp.issuer}`.toLowerCase()
+      );
+    }
+    return map;
+  }, [vaultState.items, t.sidebar.unassigned]);
+
   // Filtered items based on folder & search query
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -203,29 +292,18 @@ export default function App() {
         return false;
       }
       if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.username.toLowerCase().includes(q) ||
-        (item.folderId ? item.folderName : t.sidebar.unassigned).toLowerCase().includes(q) ||
-        (item.domain && item.domain.toLowerCase().includes(q)) ||
-        item.totp.issuer.toLowerCase().includes(q)
-      );
+      return searchIndex.get(item.id)?.includes(q) ?? false;
     });
-  }, [vaultState.items, selectedFolderId, searchQuery, t]);
-
-  const showTransientNotice = (msg: string) => {
-    setBannerNotice(msg);
-    setTimeout(() => {
-      setBannerNotice((prev) => (prev === msg ? null : prev));
-    }, 3500);
-  };
+  }, [vaultState.items, selectedFolderId, searchQuery, searchIndex]);
 
   const handleImportResult = (result: BitwardenParseResult, merge: boolean) => {
     resetFilters();
+    const skippedCount = result.skippedInvalidTotp.length;
+    const skippedSuffix = skippedCount > 0 ? ` · ${t.skippedNotice(skippedCount)}` : '';
     if (!merge) {
       setVaultState(result);
       setExpandedQrIds(new Set());
-      showTransientNotice(t.notices.importedCount(result.totpItemsCount));
+      showTransientNotice(t.notices.importedCount(result.totpItemsCount) + skippedSuffix);
     } else {
       setVaultState((prev) => {
         const existingIds = new Set(prev.items.map((i) => i.id));
@@ -242,17 +320,18 @@ export default function App() {
           ...result,
           items: mergedItems,
           totpItemsCount: mergedItems.length,
+          skippedInvalidTotp: [...prev.skippedInvalidTotp, ...result.skippedInvalidTotp],
           sourceLabel: `${prev.sourceLabel} + ${result.sourceLabel}`,
         };
       });
-      showTransientNotice(t.notices.mergedCount(result.totpItemsCount));
+      showTransientNotice(t.notices.mergedCount(result.totpItemsCount) + skippedSuffix);
     }
   };
 
   const handleAddSingleItem = (newItem: VaultTotpItem) => {
     resetFilters();
-    const folder = computedFolders.find(f => f.name === newItem.folderName);
-    const folderId = folder?.id === '__unassigned__' ? null : folder?.id ?? newItem.folderId;
+    const folder = computedFolders.find(f => f.id !== '__unassigned__' && f.name === newItem.folderName);
+    const folderId = folder?.id ?? newItem.folderId;
     setVaultState((prev) => ({
       ...prev,
       items: [{ ...newItem, folderId }, ...prev.items],
@@ -261,19 +340,25 @@ export default function App() {
     showTransientNotice(t.notices.addedItem(newItem.name));
   };
 
-  const handleToggleFavorite = (id: string) => {
+  const handleToggleFavorite = useCallback((id: string) => {
     setVaultState((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
         item.id === id ? { ...item, favorite: !item.favorite } : item
       ),
     }));
-  };
+  }, []);
 
   const handleDeleteItem = (id: string) => {
     const target = vaultState.items.find((i) => i.id === id);
     if (!target || !window.confirm(t.remove(target.name))) return;
     if (computedFolders.some(f => f.id === selectedFolderId && f.count === 1)) resetFilters();
+    setExpandedQrIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     setVaultState((prev) => {
       const nextItems = prev.items.filter((item) => item.id !== id);
       return {
@@ -285,7 +370,7 @@ export default function App() {
     showTransientNotice(t.notices.deletedItem(target.name));
   };
 
-  const handleToggleInlineQr = (id: string) => {
+  const handleToggleInlineQr = useCallback((id: string) => {
     setExpandedQrIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -295,7 +380,7 @@ export default function App() {
       }
       return next;
     });
-  };
+  }, []);
 
   const handleToggleAllInlineQr = () => {
     if (allInlineExpanded) {
@@ -305,10 +390,12 @@ export default function App() {
     }
   };
 
-  const handleOpenQrModalById = (id: string) => {
-    const index = filteredItems.findIndex(item => item.id === id);
+  const filteredItemsRef = useRef(filteredItems);
+  filteredItemsRef.current = filteredItems;
+  const handleOpenQrModalById = useCallback((id: string) => {
+    const index = filteredItemsRef.current.findIndex(item => item.id === id);
     if (index >= 0) setQrModalIndex(index);
-  };
+  }, []);
 
   const handleExportBackupJson = () => {
     if (vaultState.items.length === 0) return;
@@ -347,6 +434,7 @@ export default function App() {
 
   return (
     <LanguageContext.Provider value={t}>
+    <ClockProvider active={hasItems}>
     <div className="workspace"
       onDragOver={event => {
         if (!event.dataTransfer.types.includes('Files')) return;
@@ -369,12 +457,15 @@ export default function App() {
           <div className="brand"><Shield fill="#3478ef" size={33} /><span>VaultOTP</span>
             <button className="mobile" aria-label={t.closeMenu} onClick={() => setMenuOpen(false)}><X /></button>
           </div>
-          <nav aria-label={t.vault} onClick={() => setMenuOpen(false)}>
+          <nav aria-label={t.vault} onClick={event => { if ((event.target as Element).closest('button:not([aria-expanded])')) setMenuOpen(false); }}>
             <h2>{t.vault}</h2>
             {sections.map(({ id, name, count, icon: Icon }, index) => (
               <React.Fragment key={id}>
-                {index === 2 && <h2>{t.sidebar.folders}</h2>}
-                <button aria-current={id === selectedFolderId ? 'page' : undefined}
+                {index === 2 && <h2><button className="folder-toggle" aria-expanded={!collapsed} onClick={() => {
+                  setCollapsed(!collapsed);
+                  try { localStorage.setItem('vaultotp_folders', collapsed ? 'open' : 'collapsed'); } catch { /* Session only */ }
+                }}>{t.sidebar.folders}<ChevronDown /></button></h2>}
+                <button hidden={index >= 2 && collapsed} aria-current={id === selectedFolderId ? 'page' : undefined}
                   onClick={() => { setSelectedFolderId(id); setSearchQuery(''); }}>
                   <Icon /><span className="truncate" title={name}>{name}</span><small>{count}</small>
                 </button>
@@ -386,11 +477,7 @@ export default function App() {
             <button disabled={!hasItems} onClick={handleExportBackupJson}><Download />{t.header.exportJson}</button>
           </nav>
           <div className="side-bottom">
-            <label className="icon-setting" title={t.iconHint}>
-              <input type="checkbox" checked={showIcons} onChange={() => setShowIcons(!showIcons)} />
-              {t.icons}
-            </label>
-            {hasItems && <button onClick={clearVault}><Trash2 />{t.sidebar.clear}</button>}
+            <button onClick={() => { setMenuOpen(false); setSettings(true); }}><Settings />{t.settings}</button>
             <div><Monitor />{t.local}</div>
           </div>
         </aside>
@@ -404,17 +491,7 @@ export default function App() {
                 onKeyDown={event => { if (event.key === 'Escape') setSearchQuery(''); }} />
               {searchQuery ? <button aria-label={t.clearSearch} onClick={() => { setSearchQuery(''); searchRef.current?.focus(); }}><X size={17} /></button> : <kbd>Ctrl K</kbd>}
             </div>
-            <label className="locale-picker" title={t.header.languageLabel}>
-              <Languages size={19} />
-              <select aria-label={t.header.languageLabel} value={locale} onChange={event => {
-                const next = resolveLocale(event.target.value, navigator.languages);
-                setLocale(next);
-                setBannerNotice(null);
-                try { localStorage.setItem('vaultotp_locale', next); } catch { /* Session only */ }
-              }}>
-                {LOCALE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </label>
+            <button className="settings-trigger" title={t.settings} aria-label={t.settings} onClick={() => setSettings(true)}><Settings size={20} /></button>
             <button className="theme" onClick={() => setDarkMode(!darkMode)} aria-label={darkMode ? t.header.switchToLight : t.header.switchToDark}>
               {darkMode ? <Sun /> : <Moon />}
             </button>
@@ -457,13 +534,13 @@ export default function App() {
                   <TotpCard
                     key={item.id}
                     item={item}
-                    nowMs={nowMs}
                     showIcons={showIcons}
                     showNextCode={showNextCode}
                     inlineQrExpanded={expandedQrIds.has(item.id)}
                     onToggleInlineQr={handleToggleInlineQr}
                     onOpenQrModal={handleOpenQrModalById}
                     onToggleFavorite={handleToggleFavorite}
+                    onView={setAccount}
                     onDeleteItem={handleDeleteItem}
                   />
                 ))}
@@ -471,11 +548,11 @@ export default function App() {
             ) : (
               <TotpTableView
                 items={filteredItems}
-                nowMs={nowMs}
                 showIcons={showIcons}
                 showNextCode={showNextCode}
                 onOpenQrModal={handleOpenQrModalById}
                 onToggleFavorite={handleToggleFavorite}
+                onView={setAccount}
                 onDeleteItem={handleDeleteItem}
               />
             )}
@@ -485,28 +562,74 @@ export default function App() {
       {isWorkspaceDragging && <div className="drop-overlay">{t.empty.dropHint}</div>}
       {bannerNotice && !modalOpen && !menuOpen && <div className="notice animate-toast-in" role="status"><CheckCircle2 size={18} />{bannerNotice}</div>}
 
-      {/* Modals */}
-      {importModalTab !== null && (
-        <ImportModal
-          initialTab={importModalTab}
-          initialFile={droppedFile}
-          hasItems={hasItems}
-          onImportResult={handleImportResult}
-          onAddSingleItem={handleAddSingleItem}
-          onClose={() => { setImportModalTab(null); setDroppedFile(null); }}
-        />
+      {account && (
+        <AccountDialog item={account} folders={computedFolders} showIcons={showIcons}
+          close={() => setAccount(null)} save={updated => {
+            setVaultState(prev => ({ ...prev, items: prev.items.map(item => item.id === updated.id ? updated : item) }));
+            if (selectedFolderId !== 'ALL' && (selectedFolderId === 'FAVORITES' ? !updated.favorite : selectedFolderId !== (updated.folderId || '__unassigned__'))) {
+              setSelectedFolderId('ALL');
+            }
+            setAccount(null);
+            showTransientNotice(t.saved);
+          }} />
       )}
+      {settings && (
+        <VaultDialog title={t.settings} close={() => setSettings(false)}>
+          <div className="panel-body">
+            <label>{t.appearance}
+              <select value={darkMode ? 'dark' : 'light'} onChange={e => setDarkMode(e.target.value === 'dark')}>
+                <option value="light">{t.header.lightMode}</option>
+                <option value="dark">{t.header.darkMode}</option>
+              </select>
+            </label>
+            <label >
+              {t.header.languageLabel}
+              <select aria-label={t.header.languageLabel} value={locale} onChange={event => {
+                const next = resolveLocale(event.target.value, navigator.languages);
+                setLocale(next);
+                setBannerNotice(null);
+                try { localStorage.setItem('vaultotp_locale', next); } catch { /* Session only */ }
+              }}>
+                {LOCALE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+            <h3>{t.privacy}</h3>
+            <label className="check-field"><input type="checkbox" checked={showIcons} onChange={() => setShowIcons(!showIcons)} />{t.icons}</label>
+            <p>{t.iconHint}</p>
+            <h3>{t.data}</h3>
+            <p>{t.storage}</p>
+            <div className="data-actions">
+              <button className="action secondary" onClick={() => { setSettings(false); setImportModalTab('json'); }}>{t.header.importJson}</button>
+              <button className="action secondary" disabled={!hasItems} onClick={handleExportBackupJson}>{t.header.exportJson}</button>
+              <button className="action danger" disabled={!hasItems} onClick={clearVault}>{t.sidebar.clear}</button>
+            </div>
+          </div>
+        </VaultDialog>
+      )}
+      {/* Modals (lazy-loaded to keep the initial bundle lean) */}
+      <Suspense fallback={null}>
+        {importModalTab !== null && (
+          <ImportModal
+            initialTab={importModalTab}
+            initialFile={droppedFile}
+            hasItems={hasItems}
+            onImportResult={handleImportResult}
+            onAddSingleItem={handleAddSingleItem}
+            onClose={() => { setImportModalTab(null); setDroppedFile(null); }}
+          />
+        )}
 
-      {qrModalIndex !== null && filteredItems.length > 0 && (
-        <QrMigrationModal
-          items={filteredItems}
-          activeIndex={qrModalIndex}
-          nowMs={nowMs}
-          onSelectIndex={(idx) => setQrModalIndex(idx)}
-          onClose={() => setQrModalIndex(null)}
-        />
-      )}
+        {qrModalIndex !== null && filteredItems.length > 0 && (
+          <QrMigrationModal
+            items={filteredItems}
+            activeIndex={qrModalIndex}
+            onSelectIndex={(idx) => setQrModalIndex(idx)}
+            onClose={() => setQrModalIndex(null)}
+          />
+        )}
+      </Suspense>
     </div>
+    </ClockProvider>
     </LanguageContext.Provider>
   );
 }

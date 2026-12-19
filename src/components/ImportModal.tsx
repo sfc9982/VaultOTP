@@ -24,6 +24,8 @@ interface ImportModalProps {
   onClose: () => void;
 }
 
+const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+
 export const ImportModal: React.FC<ImportModalProps> = ({
   initialFile,
   hasItems,
@@ -66,12 +68,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     setErrorMsg(null);
     setFileName(file.name);
     setJsonInput('');
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setErrorMsg(t.fileTooLarge);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => setJsonInput(String(reader.result));
     reader.onerror = () => setErrorMsg(t.importModal.errReadFailed);
     reader.readAsText(file, 'utf-8');
     return () => reader.abort();
-  }, [file]);
+  }, [file, t.fileTooLarge, t.importModal.errReadFailed]);
 
   const handleParseTextSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,9 +119,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         manualUsername.trim() || undefined
       );
 
+      const trimmedSecretLower = trimmedSecret.toLowerCase();
       if (
-        !trimmedSecret.toLowerCase().startsWith('otpauth://') &&
-        !trimmedSecret.toLowerCase().startsWith('steam://')
+        !trimmedSecretLower.startsWith('otpauth://') &&
+        !trimmedSecretLower.startsWith('steam://')
       ) {
         parsedTotp.algorithm = manualAlgo;
         parsedTotp.digits = manualDigits;
@@ -123,8 +130,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       }
 
       const otpauthUri = buildOtpauthUri(parsedTotp);
+      const id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `manual-${crypto.randomUUID()}`
+          : `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const newItem: VaultTotpItem = {
-        id: `manual-${Date.now()}`,
+        id,
         name: trimmedName,
         username: manualUsername.trim() || parsedTotp.account,
         folderId: 'manual:' + (manualFolder.trim() || t.sidebar.manualFolder),
@@ -140,10 +151,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
       onAddSingleItem(newItem);
       onClose();
-    } catch (err) {
+    } catch {
       setErrorMsg(t.invalidKey);
     }
   };
+
+  const secretIsUri = /^(otpauth|steam):\/\//i.test(manualSecret.trim());
 
   return (
     <div
@@ -176,10 +189,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         {/* Mode Switcher Tabs */}
         <div className="px-6 pt-3.5 border-b border-[#DCE1E8] dark:border-[#2B3445] flex items-center justify-between gap-4 bg-[#F3F5F8]/50 dark:bg-[#121721]/40">
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-6" role="tablist">
             <button
               type="button"
-              aria-pressed={activeTab === 'json'}
+              role="tab"
+              aria-selected={activeTab === 'json'}
               onClick={() => {
                 setActiveTab('json');
                 setErrorMsg(null);
@@ -195,7 +209,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </button>
             <button
               type="button"
-              aria-pressed={activeTab === 'manual'}
+              role="tab"
+              aria-selected={activeTab === 'manual'}
               onClick={() => {
                 setActiveTab('manual');
                 setErrorMsg(null);
@@ -409,8 +424,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <select
                   id="manual-algo"
                   value={manualAlgo}
+                  disabled={secretIsUri}
                   onChange={(e) => setManualAlgo(e.target.value as TotpAlgorithm)}
-                  className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC]"
+                  className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC] disabled:opacity-50"
                 >
                   <option value="SHA1">SHA-1</option>
                   <option value="SHA256">SHA-256</option>
@@ -427,8 +443,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <select
                   id="manual-digits"
                   value={manualDigits}
+                  disabled={secretIsUri}
                   onChange={(e) => setManualDigits(Number(e.target.value))}
-                  className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC]"
+                  className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC] disabled:opacity-50"
                 >
                   <option value={6}>{t.digits(6)}</option>
                   <option value={8}>{t.digits(8)}</option>
@@ -444,14 +461,20 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <select
                   id="manual-period"
                   value={manualPeriod}
+                  disabled={secretIsUri}
                   onChange={(e) => setManualPeriod(Number(e.target.value))}
-                  className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC]"
+                  className="w-full text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-2.5 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC] disabled:opacity-50"
                 >
                   <option value={30}>{t.seconds(30)}</option>
                   <option value={60}>{t.seconds(60)}</option>
                 </select>
               </div>
             </div>
+            {secretIsUri && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.uriOverridesParams}
+              </p>
+            )}
 
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button

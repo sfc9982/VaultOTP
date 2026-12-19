@@ -9,7 +9,7 @@ VaultOTP is a browser-based authenticator for people moving verification codes o
 **VaultOTP saves verification secrets in plaintext in this site's browser local storage.** Anyone with access to that storage, including scripts running on the same origin, can read the secrets. Use a trusted browser profile and a dedicated origin. Clearing site data removes saved entries. Keep an independent backup before migrating accounts.
 
 - The browser parses imports and generates codes locally. Imported entries can include usernames, website addresses and notes.
-- Website icons are enabled by default. Requests to `icons.bitwarden.net` include the site hostname. Turn off **Show website icons** in the sidebar before importing to avoid these requests.
+- Website icons are enabled by default. Requests to `icons.bitwarden.net` include the site hostname. Turn off **Show website icons** in **Settings** before importing to avoid these requests.
 - JSON exports and setup QR codes contain reusable secrets. Keep them out of version control, screenshots and issue reports. The exported JSON includes TOTP entries and their metadata, with login passwords set to `null`. Keep your original vault backup.
 
 ## Run locally
@@ -39,7 +39,7 @@ npm run build
 npm run preview
 ```
 
-GitHub Actions runs the TypeScript check, tests and production build on pushes and pull requests. Tests cover Base32 decoding, RFC 6238 SHA-1 vectors, URI parsing and Bitwarden JSON import and export.
+GitHub Actions runs the TypeScript check, tests and production build on pushes and pull requests. Tests cover Base32 decoding, RFC 6238 SHA-1/SHA-256/SHA-512 vectors, Steam Guard codes, URI parsing, Bitwarden JSON import/export (including malformed inputs) and locale resolution.
 
 Vite writes static files to `dist/` with relative asset paths. Serve that directory over HTTPS. Browser storage is scoped to the origin, so changing the hostname or port opens a separate set of entries. Paths on the same host and port share storage.
 

@@ -1,6 +1,6 @@
 import { LanguageContext } from './LanguageContext';
+import { useClockMs } from './ClockContext';
 import React, { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   Copy,
   Check,
@@ -15,36 +15,57 @@ import {
 import { VaultTotpItem } from '../utils/bitwardenParser';
 import { SiteIcon } from './SiteIcon';
 import { generateTotp } from '../utils/totp';
+import { copyToClipboard } from '../utils/clipboard';
+
+let qrcodeModulePromise: Promise<typeof import('qrcode')> | null = null;
+
+function loadQrCode() {
+  if (!qrcodeModulePromise) {
+    qrcodeModulePromise = import('qrcode');
+  }
+  return qrcodeModulePromise;
+}
 
 interface TotpCardProps {
   item: VaultTotpItem;
-  nowMs: number;
   showIcons: boolean;
   showNextCode: boolean;
   inlineQrExpanded: boolean;
   onToggleInlineQr: (id: string) => void;
   onOpenQrModal: (id: string) => void;
   onToggleFavorite: (id: string) => void;
+  onView: (item: VaultTotpItem) => void;
   onDeleteItem: (id: string) => void;
 }
 
-export const TotpCard: React.FC<TotpCardProps> = ({
+const TotpCardImpl: React.FC<TotpCardProps> = ({
   item,
-  nowMs,
   showIcons,
   showNextCode,
   inlineQrExpanded,
   onToggleInlineQr,
   onOpenQrModal,
   onToggleFavorite,
+  onView,
   onDeleteItem,
 }) => {
   const t = React.useContext(LanguageContext);
+  const nowMs = useClockMs();
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
   const [inlineQrUrl, setInlineQrUrl] = useState<string>('');
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const otp = generateTotp(item.totp, nowMs);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const period = item.totp.period > 0 ? item.totp.period : 30;
+  const remainingPreview = period - (Math.floor(nowMs / 1000) % period);
+  const showNextBadge = showNextCode || remainingPreview <= 6;
+  const otp = generateTotp(item.totp, nowMs, { includeNext: showNextBadge });
   const isExpiring = otp.remainingSeconds <= 5;
   const isWarning = otp.remainingSeconds > 5 && otp.remainingSeconds <= 10;
 
@@ -72,18 +93,25 @@ export const TotpCard: React.FC<TotpCardProps> = ({
   const negativeDelay = `-${cycleSyncRef.current.elapsedSec.toFixed(3)}s`;
 
   useEffect(() => {
-    if (!inlineQrExpanded && inlineQrUrl) return;
+    setInlineQrUrl('');
+  }, [item.otpauthUri]);
+
+  useEffect(() => {
     if (!inlineQrExpanded) return;
     let cancelled = false;
-    QRCode.toDataURL(item.otpauthUri, {
-      width: 176,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#161c26',
-        light: '#ffffff',
-      },
-    })
+    loadQrCode()
+      .then((mod) => {
+        const api = 'default' in mod && mod.default ? (mod.default as typeof mod) : mod;
+        return api.toDataURL(item.otpauthUri, {
+          width: 176,
+          margin: 1,
+          errorCorrectionLevel: 'M',
+          color: {
+            dark: '#161c26',
+            light: '#ffffff',
+          },
+        });
+      })
       .then((url) => {
         if (!cancelled) setInlineQrUrl(url);
       })
@@ -91,21 +119,17 @@ export const TotpCard: React.FC<TotpCardProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [inlineQrExpanded, inlineQrUrl, item.otpauthUri]);
+  }, [inlineQrExpanded, item.otpauthUri]);
 
   const handleCopyOtp = async () => {
-    try {
-      await navigator.clipboard.writeText(otp.code);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = otp.code;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
+    const ok = await copyToClipboard(otp.code);
+    if (!ok) return;
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     setCopiedOtp(true);
-    setTimeout(() => setCopiedOtp(false), 1500);
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedOtp(false);
+      copyTimerRef.current = null;
+    }, 1500);
   };
 
   const progressColor = isExpiring
@@ -126,8 +150,6 @@ export const TotpCard: React.FC<TotpCardProps> = ({
       ? 'text-amber-600 dark:text-amber-400 font-medium'
       : 'text-slate-600 dark:text-slate-300';
 
-  const showNextBadge = showNextCode || otp.remainingSeconds <= 6;
-
   return (
     <article
       data-testid="totp-card"
@@ -139,7 +161,7 @@ export const TotpCard: React.FC<TotpCardProps> = ({
           <SiteIcon item={item} enabled={showIcons} />
           <div className="min-w-0">
             <h3 className="text-[15px] font-semibold text-[#161C26] dark:text-slate-100 truncate leading-tight transition-colors">
-              {item.name}
+              <button className="account-link" onClick={() => onView(item)}>{item.name}</button>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
               {item.username || item.domain || item.totp.account}
@@ -272,37 +294,45 @@ export const TotpCard: React.FC<TotpCardProps> = ({
 
         {/* Smooth Accordion: Inline Secret Preview */}
         <div
+          aria-hidden={!showSecret}
+          inert={!showSecret}
           className={`grid transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             showSecret ? 'grid-rows-[1fr] opacity-100 mt-2.5' : 'grid-rows-[0fr] opacity-0 mt-0'
           }`}
         >
           <div className="overflow-hidden">
-            <div className="px-2.5 py-1.5 rounded-md bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] font-mono text-xs text-slate-700 dark:text-slate-300 break-all select-all">
-              {item.totp.secret}
-            </div>
+            {showSecret && (
+              <div className="px-2.5 py-1.5 rounded-md bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] font-mono text-xs text-slate-700 dark:text-slate-300 break-all select-all">
+                {item.totp.secret}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Smooth Accordion: Inline QR Code Preview */}
         <div
+          aria-hidden={!inlineQrExpanded}
+          inert={!inlineQrExpanded}
           className={`grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             inlineQrExpanded ? 'grid-rows-[1fr] opacity-100 mt-3' : 'grid-rows-[0fr] opacity-0 mt-0'
           }`}
         >
           <div className="overflow-hidden">
-            <div className="pt-3 border-t border-slate-100 dark:border-[#2B3445]/80 flex flex-col items-center">
-              <div className="bg-white p-2.5 rounded-xl border border-[#DCE1E8] shadow-xs transition-transform duration-200 hover:scale-[1.02]">
-                {inlineQrUrl ? (
-                  <img
-                    src={inlineQrUrl}
-                    alt={t.card.qrAlt(item.name)}
-                    className="w-36 h-36 object-contain"
-                  />
-                ) : (
-                  <div className="w-36 h-36 bg-slate-100 animate-pulse rounded-lg" />
-                )}
+            {inlineQrExpanded && (
+              <div className="pt-3 border-t border-slate-100 dark:border-[#2B3445]/80 flex flex-col items-center">
+                <div className="bg-white p-2.5 rounded-xl border border-[#DCE1E8] shadow-xs transition-transform duration-200 hover:scale-[1.02]">
+                  {inlineQrUrl ? (
+                    <img
+                      src={inlineQrUrl}
+                      alt={t.card.qrAlt(item.name)}
+                      className="w-36 h-36 object-contain"
+                    />
+                  ) : (
+                    <div className="w-36 h-36 bg-slate-100 animate-pulse rounded-lg" />
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
@@ -374,3 +404,5 @@ export const TotpCard: React.FC<TotpCardProps> = ({
     </article>
   );
 };
+
+export const TotpCard = React.memo(TotpCardImpl);

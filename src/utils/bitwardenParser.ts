@@ -7,6 +7,11 @@ export interface VaultFolder {
   count: number;
 }
 
+export interface VaultUri {
+  match: number | null;
+  uri: string;
+}
+
 export interface VaultTotpItem {
   id: string;
   name: string;
@@ -16,17 +21,20 @@ export interface VaultTotpItem {
   favorite: boolean;
   domain: string | null;
   uri: string | null;
+  uris?: VaultUri[];
   notes: string | null;
   rawTotp: string;
   totp: TotpConfig;
   otpauthUri: string;
 }
 
-export interface skippedItemInfo {
+export interface SkippedItemInfo {
   id: string;
   name: string;
   reason: string;
 }
+
+export type skippedItemInfo = SkippedItemInfo;
 
 export interface BitwardenParseResult {
   items: VaultTotpItem[];
@@ -34,7 +42,7 @@ export interface BitwardenParseResult {
   totalItemsInBackup: number;
   loginItemsInBackup: number;
   totpItemsCount: number;
-  skippedInvalidTotp: skippedItemInfo[];
+  skippedInvalidTotp: SkippedItemInfo[];
   sourceLabel: string;
 }
 
@@ -87,13 +95,23 @@ function extractDomain(uri?: string | null): string | null {
   }
 }
 
+function asTrimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function asNonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
 /**
  * Parses a Bitwarden JSON export string into structured TOTP items, folders, and statistics.
  */
 export function parseBitwardenJson(
   jsonText: string,
   sourceLabel = 'Bitwarden JSON',
-  t = TRANSLATIONS['zh-CN']
+  t = TRANSLATIONS.en
 ): BitwardenParseResult {
   const trimmed = jsonText.trim();
   if (!trimmed) {
@@ -107,7 +125,7 @@ export function parseBitwardenJson(
     throw new Error(t.notices.parseFailed);
   }
 
-  if (!data || typeof data !== 'object') {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error(t.notices.parseFailed);
   }
 
@@ -127,16 +145,17 @@ export function parseBitwardenJson(
       }
     }
   }
+  const collectionMap = new Map<string, string>();
   if (Array.isArray(data.collections)) {
     for (const c of data.collections) {
       if (c && typeof c.id === 'string' && typeof c.name === 'string') {
-        folderMap.set(c.id, c.name.trim() || t.unnamedFolder);
+        collectionMap.set(c.id, c.name.trim() || t.unnamedFolder);
       }
     }
   }
 
   const parsedItems: VaultTotpItem[] = [];
-  const skippedInvalidTotp: skippedItemInfo[] = [];
+  const skippedInvalidTotp: SkippedItemInfo[] = [];
   let loginItemsInBackup = 0;
 
   data.items.forEach((rawItem, idx) => {
@@ -147,23 +166,54 @@ export function parseBitwardenJson(
       loginItemsInBackup++;
     }
 
-    const rawTotp = rawItem.login?.totp?.trim();
+    const id = asNonEmptyString(rawItem.id) || `bw-item-${idx + 1}`;
+    const name = asTrimmedString(rawItem.name) || `${t.unnamed} #${idx + 1}`;
+
+    const rawTotpValue = rawItem.login?.totp;
+    if (rawTotpValue === null || rawTotpValue === undefined) {
+      return;
+    }
+    if (typeof rawTotpValue !== 'string') {
+      skippedInvalidTotp.push({ id, name, reason: t.invalidKey });
+      return;
+    }
+    const rawTotp = rawTotpValue.trim();
     if (!rawTotp) {
       return;
     }
 
-    const id = rawItem.id || `bw-item-${idx + 1}`;
-    const name = rawItem.name?.trim() || `${t.unnamed} #${idx + 1}`;
-    const username = rawItem.login?.username?.trim() || '';
-    const primaryUri = rawItem.login?.uris?.[0]?.uri?.trim() || null;
+    const username = asTrimmedString(rawItem.login?.username);
+    const uris: VaultUri[] = Array.isArray(rawItem.login?.uris)
+      ? rawItem.login.uris
+          .map((u) => {
+            const uriStr = asNonEmptyString(u?.uri);
+            if (!uriStr) return null;
+            return {
+              match: typeof u?.match === 'number' ? u.match : null,
+              uri: uriStr,
+            };
+          })
+          .filter((u): u is VaultUri => u !== null)
+      : [];
+    const primaryUri = uris[0]?.uri ?? null;
     const domain = extractDomain(primaryUri);
 
-    const folderId =
-      rawItem.folderId ||
-      (Array.isArray(rawItem.collectionIds) && rawItem.collectionIds[0]) ||
-      null;
-    const folderName =
-      (folderId && folderMap.get(folderId)) || t.sidebar.unassigned;
+    const rawFolderId = asNonEmptyString(rawItem.folderId);
+    const firstCollectionId = Array.isArray(rawItem.collectionIds)
+      ? asNonEmptyString(rawItem.collectionIds[0])
+      : null;
+
+    let folderId: string | null = null;
+    let folderName = t.sidebar.unassigned;
+    if (rawFolderId && folderMap.has(rawFolderId)) {
+      folderId = rawFolderId;
+      folderName = folderMap.get(rawFolderId)!;
+    } else if (firstCollectionId && collectionMap.has(firstCollectionId)) {
+      folderId = `collection:${firstCollectionId}`;
+      folderName = collectionMap.get(firstCollectionId)!;
+    }
+
+    const notes = asNonEmptyString(rawItem.notes);
 
     try {
       const totpConfig = parseTotpField(rawTotp, name, username, primaryUri);
@@ -178,12 +228,13 @@ export function parseBitwardenJson(
         favorite: Boolean(rawItem.favorite),
         domain,
         uri: primaryUri,
-        notes: rawItem.notes?.trim() || null,
+        uris: uris.length > 0 ? uris : undefined,
+        notes,
         rawTotp,
         totp: totpConfig,
         otpauthUri,
       });
-    } catch (err) {
+    } catch {
       skippedInvalidTotp.push({
         id,
         name,
@@ -251,7 +302,13 @@ export function exportToBitwardenJson(items: VaultTotpItem[]): string {
       notes: item.notes,
       favorite: item.favorite,
       login: {
-        uris: item.uri ? [{ match: null, uri: item.uri }] : [],
+        uris: item.uri
+          ? item.uris && item.uris.length > 0
+            ? [{ ...item.uris[0], uri: item.uri }, ...item.uris.slice(1)]
+            : [{ match: null, uri: item.uri }]
+          : item.uris && item.uris.length > 0
+            ? item.uris.slice(1)
+            : [],
         username: item.username || null,
         password: null,
         totp: item.otpauthUri,
