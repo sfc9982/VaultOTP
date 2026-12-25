@@ -1,3 +1,4 @@
+import { CopyFallback } from './CopyFallback';
 import { LanguageContext } from './LanguageContext';
 import { useClockMs } from './ClockContext';
 import React, { useEffect, useRef, useState } from 'react';
@@ -58,6 +59,7 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
   const [showSecret, setShowSecret] = useState(false);
   const [inlineQrUrl, setInlineQrUrl] = useState<string>('');
   const [inlineQrError, setInlineQrError] = useState(false);
+  const [manualCopy, setManualCopy] = useState('');
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -131,7 +133,7 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
 
   const handleCopyOtp = async () => {
     const ok = await copyToClipboard(otp.code);
-    if (!ok) return;
+    if (!ok) return setManualCopy(otp.code);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     setCopiedOtp(true);
     copyTimerRef.current = setTimeout(() => {
@@ -163,6 +165,7 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
       data-testid="totp-card"
       className="animate-card-enter group relative bg-white dark:bg-[#1D2430] border border-[#DCE1E8] dark:border-[#2B3445] rounded-xl p-4 flex flex-col justify-between shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#175DDC]/55 dark:hover:border-[#3B82F6]/55 hover:shadow-[0_10px_24px_-8px_rgba(23,93,220,0.14)] dark:hover:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)]"
     >
+      {manualCopy && <CopyFallback value={manualCopy} close={() => setManualCopy('')} />}
       {/* Top Row: Bitwarden-Style Service Identity & Utility Icon Controls */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-center gap-3 min-w-0">

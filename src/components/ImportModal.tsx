@@ -11,13 +11,14 @@ import {
 import {
   BitwardenParseResult,
   parseBitwardenJson,
+  previewImport,
   VaultTotpItem,
 } from '../utils/bitwardenParser';
 import { buildOtpauthUri, parseTotpField, TotpAlgorithm } from '../utils/totp';
 
 interface ImportModalProps {
   initialFile: File | null;
-  hasItems: boolean;
+  existing: VaultTotpItem[];
   initialTab?: 'json' | 'manual';
   onImportResult: (result: BitwardenParseResult, merge: boolean) => void;
   onAddSingleItem: (item: VaultTotpItem) => void;
@@ -28,7 +29,7 @@ const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 
 export const ImportModal: React.FC<ImportModalProps> = ({
   initialFile,
-  hasItems,
+  existing,
   initialTab = 'json',
   onImportResult,
   onAddSingleItem,
@@ -38,6 +39,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [activeTab, setActiveTab] = useState<'json' | 'manual'>(initialTab);
   const [jsonInput, setJsonInput] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
+  const hasItems = existing.length > 0;
+  const [preview, setPreview] = useState<BitwardenParseResult | null>(null);
+  const [keepDuplicates, setKeepDuplicates] = useState(false);
   const [mergeMode, setMergeMode] = useState(hasItems);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -79,9 +83,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     return () => reader.abort();
   }, [file, t.fileTooLarge, t.importModal.errReadFailed]);
 
+  const rows = React.useMemo(() => previewImport(preview?.items ?? [], mergeMode ? existing : []),
+    [preview, existing, mergeMode]);
+  const duplicates = rows.filter(row => row.duplicate).length;
+  const selected = rows.filter(row => keepDuplicates || !row.duplicate).map(row => row.item);
+
   const handleParseTextSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (preview) {
+      if (!selected.length) return;
+      if (hasItems && !mergeMode && !window.confirm(t.replace(selected.length))) return;
+      onImportResult({ ...preview, items: selected, totpItemsCount: selected.length }, mergeMode);
+      onClose();
+      return;
+    }
     try {
       const parsed = parseBitwardenJson(jsonInput, fileName || t.importModal.pastedSource, t);
       if (parsed.totpItemsCount === 0) {
@@ -90,9 +106,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         );
         return;
       }
-      if (hasItems && !mergeMode && !window.confirm(t.replace(parsed.totpItemsCount))) return;
-      onImportResult(parsed, mergeMode);
-      onClose();
+      setKeepDuplicates(false);
+      setPreview(parsed);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t.notices.parseFailed);
     }
@@ -241,84 +256,103 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         {/* Tab 1: Bitwarden JSON Upload / Paste */}
         {activeTab === 'json' ? (
           <form onSubmit={handleParseTextSubmit} className="animate-card-enter p-6 space-y-4">
-            {/* File Dropzone */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setIsDragging(false);
-                const droppedFile = e.dataTransfer.files?.[0];
-                if (droppedFile) {
-                  setFile(droppedFile);
-                }
-              }}
-              className={`border-2 border-dashed rounded-xl p-5 text-center transition-all duration-200 ${
-                isDragging
-                  ? 'border-[#175DDC] bg-[#EBF2FC]/60 dark:bg-[#175DDC]/15 scale-[1.01]'
-                  : 'border-[#DCE1E8] dark:border-[#2B3445] bg-[#F3F5F8]/60 dark:bg-[#121721]/60 hover:border-[#175DDC]/50 dark:hover:border-[#3B82F6]/40'
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                aria-label={t.importModal.fileInputAria}
-                onChange={(e) => {
-                  const selected = e.target.files?.[0];
-                  if (selected) setFile(selected);
-                  e.target.value = '';
+            {preview ? (
+              <section className="import-preview">
+                <h3>{t.preview} · {t.count(selected.length)}</h3>
+                <ul>
+                  {rows.map(({ item, duplicate }) => (
+                    <li key={item.id}>
+                      <span>{item.name} {item.username || item.totp.account}</span>
+                      {duplicate && <strong>{t.duplicate}</strong>}
+                    </li>
+                  ))}
+                </ul>
+                {preview.skippedInvalidTotp.length > 0 && <p>{t.skippedNotice(preview.skippedInvalidTotp.length)}</p>}
+                {duplicates > 0 && <label>
+                  <input type="checkbox" checked={keepDuplicates} onChange={e => setKeepDuplicates(e.target.checked)} />
+                  {t.keepDuplicates} ({duplicates})
+                </label>}
+              </section>
+            ) : <>
+              {/* File Dropzone */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
                 }}
-                className="hidden"
-              />
-              <Upload className="w-6 h-6 text-[#175DDC] dark:text-[#60A5FA] mx-auto mb-2" />
-              <div className="text-sm font-medium text-[#161C26] dark:text-slate-200">
-                {t.importModal.dropText}{' '}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-[#175DDC] dark:text-[#60A5FA] font-semibold hover:underline cursor-pointer"
-                >
-                  {t.importModal.chooseFile}
-                </button>
-              </div>
-            </div>
-
-            {/* Raw JSON Paste Textarea */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label
-                  htmlFor="bitwarden-json-textarea"
-                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {fileName || t.importModal.pasteLabel}
-                </label>
-              </div>
-              <textarea
-                id="bitwarden-json-textarea"
-                rows={6}
-                value={jsonInput}
-                onChange={(e) => {
-                  setFile(null);
-                  setFileName(null);
-                  setJsonInput(e.target.value);
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                  const droppedFile = e.dataTransfer.files?.[0];
+                  if (droppedFile) {
+                    setFile(droppedFile);
+                  }
                 }}
-                placeholder={'{\n  "encrypted": false,\n  "folders": [...],\n  "items": [\n    {\n      "name": "GitHub",\n      "login": { "username": "user@example.com", "totp": "JBSWY3DPEHPK3PXP" }\n    }\n  ]\n}'}
-                className="w-full font-mono text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg p-3 text-[#161C26] dark:text-slate-200 focus:outline-none focus:border-[#175DDC] dark:focus:border-[#3B82F6] transition-colors"
-              />
-            </div>
+                className={`border-2 border-dashed rounded-xl p-5 text-center transition-all duration-200 ${
+                  isDragging
+                    ? 'border-[#175DDC] bg-[#EBF2FC]/60 dark:bg-[#175DDC]/15 scale-[1.01]'
+                    : 'border-[#DCE1E8] dark:border-[#2B3445] bg-[#F3F5F8]/60 dark:bg-[#121721]/60 hover:border-[#175DDC]/50 dark:hover:border-[#3B82F6]/40'
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  aria-label={t.importModal.fileInputAria}
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0];
+                    if (selected) setFile(selected);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+                <Upload className="w-6 h-6 text-[#175DDC] dark:text-[#60A5FA] mx-auto mb-2" />
+                <div className="text-sm font-medium text-[#161C26] dark:text-slate-200">
+                  {t.importModal.dropText}{' '}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-[#175DDC] dark:text-[#60A5FA] font-semibold hover:underline cursor-pointer"
+                  >
+                    {t.importModal.chooseFile}
+                  </button>
+                </div>
+              </div>
 
+              {/* Raw JSON Paste Textarea */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="bitwarden-json-textarea"
+                    className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    {fileName || t.importModal.pasteLabel}
+                  </label>
+                </div>
+                <textarea
+                  id="bitwarden-json-textarea"
+                  rows={6}
+                  value={jsonInput}
+                  onChange={(e) => {
+                    setFile(null);
+                    setFileName(null);
+                    setJsonInput(e.target.value);
+                  }}
+                  placeholder={'{\n  "encrypted": false,\n  "folders": [...],\n  "items": [\n    {\n      "name": "GitHub",\n      "login": { "username": "user@example.com", "totp": "JBSWY3DPEHPK3PXP" }\n    }\n  ]\n}'}
+                  className="w-full font-mono text-xs bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg p-3 text-[#161C26] dark:text-slate-200 focus:outline-none focus:border-[#175DDC] dark:focus:border-[#3B82F6] transition-colors"
+                />
+              </div>
+
+            </>}
             {/* Merge Option & Submit */}
             <div className="flex flex-wrap items-center justify-end gap-4 pt-2">
               {hasItems && <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={mergeMode}
-                  onChange={(e) => setMergeMode(e.target.checked)}
+                  onChange={e => { setMergeMode(e.target.checked); setKeepDuplicates(false); }}
                   className="rounded border-slate-300 text-[#175DDC] focus:ring-[#175DDC]"
                 />
                 {mergeMode ? t.importModal.mergeLabel : t.overwrite}
@@ -327,18 +361,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={preview ? () => setPreview(null) : onClose}
                   className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 bg-[#F3F5F8] dark:bg-[#1D2430] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg hover:bg-[#E4E9F0] dark:hover:bg-[#252E3D] transition-all duration-150 active:scale-[0.97] cursor-pointer"
                 >
-                  {t.importModal.cancel}
+                  {preview ? t.back : t.importModal.cancel}
                 </button>
                 <button
                   type="submit"
-                  disabled={!jsonInput.trim()}
+                  disabled={preview ? !selected.length : !jsonInput.trim()}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#175DDC] hover:bg-[#124BB3] rounded-lg shadow-xs transition-all duration-150 active:scale-[0.97] cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  {t.importModal.submitJson}
+                  {preview ? t.importModal.submitJson : t.preview}
                 </button>
               </div>
             </div>

@@ -52,6 +52,25 @@ export interface Translations {
   nextCodeLabel: string;
   skippedNotice: (count: number) => string;
   storageError: string;
+  recovery: string;
+  backupOriginal: string;
+  recover: string;
+  confirmRecovery: string;
+  conflict: string;
+  discard: string;
+  reload: string;
+  retry: string;
+  preview: string;
+  duplicate: string;
+  keepDuplicates: string;
+  back: string;
+  provisioning: string;
+  labelHint: string;
+  issuer: string;
+  otpAccount: string;
+  labelError: string;
+  copyFailed: string;
+  manualCopy: string;
   fileTooLarge: string;
   uriOverridesParams: string;
   header: {
@@ -222,6 +241,25 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     nextCodeLabel: '下一组',
     skippedNotice: (count) => `已跳过 ${count} 个无效条目`,
     storageError: '无法保存到浏览器本地存储，刷新页面后更改可能丢失。',
+    recovery: '部分数据无法读取。原始数据已保留，当前更改仅在本页有效。',
+    backupOriginal: '下载原始数据',
+    recover: '保存当前列表',
+    confirmRecovery: '用当前列表替换原始数据？无法读取的条目将丢失。请先下载原始数据。',
+    conflict: '另一标签页已更新。请导出本页未保存的更改，再重新加载。',
+    discard: '放弃本页未保存的更改，加载已保存的数据？',
+    reload: '加载已保存的数据',
+    retry: '重试',
+    preview: '预览导入',
+    duplicate: '重复',
+    keepDuplicates: '保留相同密钥和参数的重复条目',
+    back: '返回',
+    provisioning: '二维码和导出信息',
+    labelHint: '这些标签独立于显示名称和用户名。',
+    issuer: '签发方',
+    otpAccount: '验证账户',
+    labelError: '签发方和验证账户不能为空或包含冒号。',
+    copyFailed: '复制失败',
+    manualCopy: '请手动复制所选内容',
     fileTooLarge: '文件过大，请选择不超过 10 MB 的 JSON 文件。',
     uriOverridesParams: '已从 URI 读取算法、位数和周期参数。',
     header: {
@@ -390,6 +428,25 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     nextCodeLabel: 'Next',
     skippedNotice: (count) => `Skipped ${count} invalid item${count === 1 ? '' : 's'}`,
     storageError: 'Could not save to browser storage. Changes may be lost after reloading.',
+    recovery: 'Some data could not be read. The original is preserved. Edits are temporary until you confirm recovery.',
+    backupOriginal: 'Download original data',
+    recover: 'Save current list',
+    confirmRecovery: 'Replace the original data with the current list? Unreadable entries will be lost. Download the original first.',
+    conflict: 'Another tab updated the vault. Export your unsaved changes before loading the saved version.',
+    discard: 'Discard this tab’s unsaved changes and load the saved vault?',
+    reload: 'Load saved vault',
+    retry: 'Retry',
+    preview: 'Preview import',
+    duplicate: 'Duplicate',
+    keepDuplicates: 'Keep duplicates with matching keys and parameters',
+    back: 'Back',
+    provisioning: 'QR and export labels',
+    labelHint: 'These labels are independent of the display name and username.',
+    issuer: 'Issuer',
+    otpAccount: 'OTP account',
+    labelError: 'Enter both labels without colons.',
+    copyFailed: 'Copy failed',
+    manualCopy: 'Copy the selected text manually',
     fileTooLarge: 'File is too large. Choose a JSON file under 10 MB.',
     uriOverridesParams: 'Algorithm, digits, and period are taken from the URI.',
     header: {
@@ -558,6 +615,25 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     nextCodeLabel: '下一組',
     skippedNotice: (count) => `已略過 ${count} 個無效項目`,
     storageError: '無法儲存至瀏覽器本機儲存空間，重新整理後變更可能會遺失。',
+    recovery: '部分資料無法讀取。已保留原始資料，變更僅在此頁有效。',
+    backupOriginal: '下載原始資料',
+    recover: '儲存目前清單',
+    confirmRecovery: '要以目前清單取代原始資料嗎？無法讀取的項目將遺失。請先下載原始資料。',
+    conflict: '其他分頁已更新。請先匯出未儲存的變更，再重新載入。',
+    discard: '捨棄此分頁未儲存的變更並重新載入嗎？',
+    reload: '載入已儲存資料',
+    retry: '重試',
+    preview: '預覽匯入',
+    duplicate: '重複',
+    keepDuplicates: '保留相同金鑰和參數的重複項目',
+    back: '返回',
+    provisioning: 'QR 碼與匯出資訊',
+    labelHint: '這些標籤與顯示名稱和使用者名稱分開設定。',
+    issuer: '發行者',
+    otpAccount: '驗證帳號',
+    labelError: '發行者和驗證帳號不可留空或包含冒號。',
+    copyFailed: '複製失敗',
+    manualCopy: '請手動複製所選文字',
     fileTooLarge: '檔案過大，請選擇不超過 10 MB 的 JSON 檔案。',
     uriOverridesParams: '已從 URI 讀取演算法、位數與週期參數。',
     header: {
@@ -726,6 +802,25 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     nextCodeLabel: '次のコード',
     skippedNotice: (count) => `無効な ${count} 件をスキップしました`,
     storageError: 'ブラウザーのストレージに保存できませんでした。再読み込みすると変更が失われる可能性があります。',
+    recovery: '一部のデータを読み込めません。元のデータは保持され、復元を確定するまで変更は一時的です。',
+    backupOriginal: '元のデータをダウンロード',
+    recover: '現在の一覧を保存',
+    confirmRecovery: '現在の一覧で元のデータを上書きしますか？読み込めない項目は失われます。先に元のデータをダウンロードしてください。',
+    conflict: '別のタブで更新されました。保存済みデータを読み込む前に、未保存の変更をエクスポートしてください。',
+    discard: 'このタブの未保存の変更を破棄して読み込みますか？',
+    reload: '保存済みデータを読み込む',
+    retry: '再試行',
+    preview: 'インポートの確認',
+    duplicate: '重複',
+    keepDuplicates: '鍵と設定が同じ重複項目も追加',
+    back: '戻る',
+    provisioning: 'QR コードとエクスポートのラベル',
+    labelHint: '表示名とユーザー名とは個別に設定します。',
+    issuer: '発行元',
+    otpAccount: 'OTP アカウント',
+    labelError: '両方のラベルをコロンなしで入力してください。',
+    copyFailed: 'コピーできませんでした',
+    manualCopy: '選択したテキストを手動でコピーしてください',
     fileTooLarge: 'ファイルが大きすぎます。10 MB 以下の JSON ファイルを選択してください。',
     uriOverridesParams: 'アルゴリズム、桁数、周期は URI から読み取られます。',
     header: {

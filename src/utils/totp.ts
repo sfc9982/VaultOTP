@@ -632,7 +632,9 @@ export function parseTotpField(
     decodeBase32(secret); // validate
 
     // Parse label: otpauth://totp/Issuer:Account or /Account
-    const rawEncodedPath = url.pathname.replace(/^\/\/?totp\/?/i, '').replace(/^\//, '');
+    const rawEncodedPath = url.host
+      ? url.pathname.replace(/^\//, '')
+      : url.pathname.replace(/^\/+totp(?:\/|$)/i, '');
     let rawPath: string;
     try {
       rawPath = decodeURIComponent(rawEncodedPath);
@@ -731,7 +733,7 @@ export function buildOtpauthUri(config: TotpConfig): string {
   const cleanIssuer = (config.issuer || 'VaultOTP').trim().replace(/:/g, ' - ');
   const cleanAccount = (config.account || 'account').trim().replace(/:/g, '_');
   const label =
-    cleanAccount.toLowerCase() === cleanIssuer.toLowerCase()
+    cleanAccount === cleanIssuer
       ? encodeURIComponent(cleanIssuer)
       : `${encodeURIComponent(cleanIssuer)}:${encodeURIComponent(cleanAccount)}`;
 

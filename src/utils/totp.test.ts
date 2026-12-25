@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readSnapshot, saveSnapshot } from './vaultStorage';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
@@ -11,6 +12,8 @@ import {
 import {
   parseBitwardenJson,
   exportToBitwardenJson,
+  previewImport,
+  uniqueItems,
 } from './bitwardenParser';
 import { resolveLocale, TRANSLATIONS } from './i18n';
 
@@ -308,4 +311,87 @@ test('Bitwarden JSON round-trip preserves secondary URIs and match modes', () =>
     { match: 1, uri: 'https://primary.example.com' },
     { match: 3, uri: 'https://secondary.example.com/login' },
   ]);
+});
+
+function sampleVault() {
+  return parseBitwardenJson(JSON.stringify({
+    items: ['Example', 'Alias', 'Another'].map((name, index) => ({
+      id: index === 2 ? 'vaultotp-1' : 'repeated', name,
+      login: { totp: index === 2 ? 'MFRGGZDFMZTWQ2LK' : 'JBSWY3DPEHPK3PXP' },
+    })),
+  }));
+}
+
+test('IDs are isolated within a file, across merges, and in existing snapshots', () => {
+  const { items } = sampleVault();
+  assert.equal(new Set(items.map(item => item.id)).size, 3);
+  assert.equal(items[2].id, 'vaultotp-1');
+  const merged = [...items, ...uniqueItems(items, items)];
+  assert.equal(new Set(merged.map(item => item.id)).size, 6);
+  const legacy = JSON.stringify({ items: [items[0], items[0]] });
+  const { vault } = readSnapshot(legacy);
+  assert.equal(vault.items.filter(item => item.id !== vault.items[0].id).length, 1);
+});
+
+test('preview distinguishes duplicates from accounts with different OTP settings', () => {
+  const { items } = sampleVault();
+  assert.deepEqual(previewImport(items, []).map(row => row.duplicate), [false, true, false]);
+  assert.ok(previewImport(items, items).every(row => row.duplicate));
+  const variant = { ...items[0], totp: { ...items[0].totp, period: 60 } };
+  assert.equal(previewImport([variant], items)[0].duplicate, false);
+});
+
+test('stale edits cannot overwrite an import saved in another tab', () => {
+  let raw: string | null = null;
+  const storage = { getItem: () => raw, setItem: (_: string, value: string) => { raw = value; } };
+  const stale = readSnapshot(null);
+  const first = { ...readSnapshot(null), vault: sampleVault() };
+  assert.equal(saveSnapshot(storage, first), 'saved');
+  assert.equal(saveSnapshot(storage, stale), 'conflict');
+  assert.equal(readSnapshot(raw).vault.items.length, 3);
+});
+
+test('invalid JSON and incomplete entries preserve the original until explicit recovery', () => {
+  const item = sampleVault().items[0];
+  for (const raw of ['{', '{}', JSON.stringify({ items: [item, { ...item, totp: null }] })]) {
+    const snapshot = readSnapshot(raw);
+    assert.equal(snapshot.damaged, true);
+    assert.equal(snapshot.raw, raw);
+    assert.equal(snapshot.vault.items.length, raw.includes('items') ? 1 : 0);
+    let writes = 0;
+    assert.equal(saveSnapshot({ getItem: () => raw, setItem: () => { writes++; } }, snapshot), 'recovery');
+    assert.equal(writes, 0);
+  }
+});
+
+test('repeated storage failures can retry the latest draft against the original snapshot', () => {
+  const snapshot = { ...readSnapshot(null), vault: sampleVault() };
+  let raw: string | null = null;
+  let blocked = true;
+  const storage = {
+    getItem: () => raw,
+    setItem: (_: string, next: string) => {
+      if (blocked) throw new Error('Quota exceeded');
+      raw = next;
+    },
+  };
+  assert.equal(saveSnapshot(storage, snapshot), 'failed');
+  snapshot.vault.items[0].name = 'Updated';
+  assert.equal(saveSnapshot(storage, snapshot), 'failed');
+  assert.equal(snapshot.raw, null);
+  blocked = false;
+  assert.equal(saveSnapshot(storage, snapshot), 'saved');
+  assert.equal(readSnapshot(raw).vault.items[0].name, 'Updated');
+});
+
+test('provisioning labels differing only by case survive QR round trips', () => {
+  const config = { ...sampleVault().items[0].totp, issuer: 'Example', account: 'example' };
+  const parsed = parseTotpField(buildOtpauthUri(config), 'Alias');
+  assert.equal(parsed.account, 'example');
+  assert.equal(parsed.issuer, 'Example');
+});
+
+test('literal TOTP service names survive migration independently of display aliases', () => {
+  const config = { ...sampleVault().items[0].totp, issuer: 'TOTP', account: 'TOTP' };
+  assert.equal(parseTotpField(buildOtpauthUri(config), 'Alias').account, 'TOTP');
 });

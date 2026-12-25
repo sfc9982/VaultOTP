@@ -349,3 +349,13 @@ body:has(.vault-dialog[open]) { overflow: hidden; }
   .topbar .mobile { margin-left: 0; }
   .topbar .search-box { padding-inline: 8px; gap: 4px; }
 }
+
+.vault-warning { margin-bottom: 18px; padding: 14px 18px; border: 1px solid #ce8b29; border-radius: 8px; background: var(--panel); }
+.vault-warning button { color: var(--accent); font-weight: 600; margin: 8px 18px 0 0; text-decoration: underline; }
+.import-preview { display: grid; gap: 12px; font-size: 14px; }
+.import-preview h3 { font-weight: 600; }
+.import-preview ul { max-height: 36dvh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.import-preview li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; overflow-wrap: anywhere; }
+.import-preview li + li { border-top: 1px solid var(--line); }
+.import-preview strong { color: var(--muted); flex: none; }
+.import-preview input { margin-inline-end: 8px; accent-color: var(--accent); }

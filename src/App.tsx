@@ -30,9 +30,11 @@ import {
 import {
   BitwardenParseResult,
   exportToBitwardenJson,
+  uniqueItems,
   VaultTotpItem,
 } from './utils/bitwardenParser';
-import { buildOtpauthUri, decodeBase32 } from './utils/totp';
+import { useVault } from './useVault';
+import { EMPTY_VAULT_STATE } from './utils/vaultStorage';
 import { TotpCard } from './components/TotpCard';
 import { TotpTableView } from './components/TotpTableView';
 import { ClockProvider } from './components/ClockContext';
@@ -49,71 +51,8 @@ const QrMigrationModal = lazy(() =>
   import('./components/QrMigrationModal').then((m) => ({ default: m.QrMigrationModal }))
 );
 
-const STORAGE_KEY = 'vaultotp_bitwarden_state_v2';
-
-const EMPTY_VAULT_STATE: BitwardenParseResult = {
-  items: [],
-  folders: [],
-  totalItemsInBackup: 0,
-  loginItemsInBackup: 0,
-  totpItemsCount: 0,
-  skippedInvalidTotp: [],
-  sourceLabel: '',
-};
-
 function preference(key: string) {
   try { return localStorage.getItem('vaultotp_' + key); } catch { return null; }
-}
-
-function isValidVaultItem(value: unknown): value is VaultTotpItem {
-  if (!value || typeof value !== 'object') return false;
-  const item = value as Partial<VaultTotpItem>;
-  if (
-    typeof item.id !== 'string' ||
-    typeof item.name !== 'string' ||
-    typeof item.username !== 'string' ||
-    typeof item.folderName !== 'string' ||
-    !item.totp ||
-    typeof item.totp !== 'object' ||
-    typeof item.totp.secret !== 'string' ||
-    !['SHA1', 'SHA256', 'SHA512'].includes(item.totp.algorithm) ||
-    !Number.isInteger(item.totp.digits) ||
-    item.totp.digits < 1 ||
-    item.totp.digits > 10 ||
-    typeof item.totp.period !== 'number' ||
-    !Number.isFinite(item.totp.period) ||
-    item.totp.period <= 0
-  ) {
-    return false;
-  }
-  try {
-    decodeBase32(item.totp.secret);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function hydrateVaultItem(item: VaultTotpItem): VaultTotpItem {
-  return {
-    ...item,
-    folderId: item.folderId === 'folder-manual' ? 'manual:' + item.folderName : item.folderId,
-    rawTotp: typeof item.rawTotp === 'string' ? item.rawTotp : '',
-    otpauthUri:
-      typeof item.otpauthUri === 'string' && item.otpauthUri
-        ? item.otpauthUri
-        : buildOtpauthUri(item.totp),
-  };
-}
-
-function serializeVaultState(state: BitwardenParseResult): string {
-  return JSON.stringify({
-    totalItemsInBackup: state.totalItemsInBackup,
-    loginItemsInBackup: state.loginItemsInBackup,
-    totpItemsCount: state.totpItemsCount,
-    sourceLabel: state.sourceLabel,
-    items: state.items.map(({ otpauthUri: _otpauthUri, rawTotp: _rawTotp, ...rest }) => rest),
-  });
 }
 
 export default function App() {
@@ -123,27 +62,6 @@ export default function App() {
     document.documentElement.lang = locale;
     document.title = 'VaultOTP — ' + t.appTitle;
   }, [locale, t]);
-
-  const [vaultState, setVaultState] = useState<BitwardenParseResult>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsedSaved = JSON.parse(saved) as BitwardenParseResult;
-        if (parsedSaved && Array.isArray(parsedSaved.items)) {
-          return {
-            ...EMPTY_VAULT_STATE,
-            ...parsedSaved,
-            items: parsedSaved.items
-              .filter(isValidVaultItem)
-              .map(hydrateVaultItem),
-          };
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return EMPTY_VAULT_STATE;
-  });
 
   const [darkMode, setDarkMode] = useState(() => preference('theme') === 'dark');
   const [showIcons, setShowIcons] = useState(() => preference('icons') !== 'off');
@@ -164,7 +82,6 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement>(null);
   const focusOrigin = useRef<HTMLElement | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const storageWarnedRef = useRef(false);
   const [settings, setSettings] = useState(false);
   const [collapsed, setCollapsed] = useState(() => preference('folders') === 'collapsed');
   const [account, setAccount] = useState<VaultTotpItem | null>(null);
@@ -227,18 +144,16 @@ export default function App() {
     }, 3500);
   };
 
-  // Persist compact vault snapshot to localStorage (omits derived/ephemeral fields)
+  const { vaultState, change, retry, refresh, recover, original, status, externalChange } =
+    useVault(modalOpen, showTransientNotice);
+
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, serializeVaultState(vaultState));
-      storageWarnedRef.current = false;
-    } catch {
-      if (!storageWarnedRef.current) {
-        storageWarnedRef.current = true;
-        showTransientNotice(t.storageError);
-      }
+    if (externalChange) {
+      setExpandedQrIds(new Set());
+      setSelectedFolderId('ALL');
+      setBannerNotice(null);
     }
-  }, [vaultState, t.storageError]);
+  }, [externalChange]);
 
   // Recompute folders dynamically when items are modified
   const computedFolders = useMemo(() => {
@@ -300,54 +215,34 @@ export default function App() {
     resetFilters();
     const skippedCount = result.skippedInvalidTotp.length;
     const skippedSuffix = skippedCount > 0 ? ` · ${t.skippedNotice(skippedCount)}` : '';
-    if (!merge) {
-      setVaultState(result);
-      setExpandedQrIds(new Set());
-      showTransientNotice(t.notices.importedCount(result.totpItemsCount) + skippedSuffix);
-    } else {
-      setVaultState((prev) => {
-        const existingIds = new Set(prev.items.map((i) => i.id));
-        const mergedItems = [...prev.items];
-        let added = 0;
-        for (const item of result.items) {
-          const uniqueItem = existingIds.has(item.id)
-            ? { ...item, id: `${item.id}-${Date.now()}-${added}` }
-            : item;
-          mergedItems.push(uniqueItem);
-          added++;
-        }
-        return {
-          ...result,
-          items: mergedItems,
-          totpItemsCount: mergedItems.length,
-          skippedInvalidTotp: [...prev.skippedInvalidTotp, ...result.skippedInvalidTotp],
-          sourceLabel: `${prev.sourceLabel} + ${result.sourceLabel}`,
-        };
-      });
-      showTransientNotice(t.notices.mergedCount(result.totpItemsCount) + skippedSuffix);
-    }
+    const message = merge ? t.notices.mergedCount : t.notices.importedCount;
+    change(prev => {
+      if (!merge) return result;
+      const items = [...prev.items, ...uniqueItems(result.items, prev.items)];
+      return { ...result, items, totpItemsCount: items.length };
+    }, message(result.items.length) + skippedSuffix);
+    setExpandedQrIds(new Set());
   };
 
   const handleAddSingleItem = (newItem: VaultTotpItem) => {
     resetFilters();
     const folder = computedFolders.find(f => f.id !== '__unassigned__' && f.name === newItem.folderName);
     const folderId = folder?.id ?? newItem.folderId;
-    setVaultState((prev) => ({
+    change((prev) => ({
       ...prev,
       items: [{ ...newItem, folderId }, ...prev.items],
       totpItemsCount: prev.items.length + 1,
-    }));
-    showTransientNotice(t.notices.addedItem(newItem.name));
+    }), t.notices.addedItem(newItem.name));
   };
 
-  const handleToggleFavorite = useCallback((id: string) => {
-    setVaultState((prev) => ({
+  const handleToggleFavorite = (id: string) => {
+    change((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
         item.id === id ? { ...item, favorite: !item.favorite } : item
       ),
     }));
-  }, []);
+  };
 
   const handleDeleteItem = (id: string) => {
     const target = vaultState.items.find((i) => i.id === id);
@@ -359,15 +254,14 @@ export default function App() {
       next.delete(id);
       return next;
     });
-    setVaultState((prev) => {
+    change((prev) => {
       const nextItems = prev.items.filter((item) => item.id !== id);
       return {
         ...prev,
         items: nextItems,
         totpItemsCount: nextItems.length,
       };
-    });
-    showTransientNotice(t.notices.deletedItem(target.name));
+    }, t.notices.deletedItem(target.name));
   };
 
   const handleToggleInlineQr = useCallback((id: string) => {
@@ -400,15 +294,19 @@ export default function App() {
   const handleExportBackupJson = () => {
     if (vaultState.items.length === 0) return;
     const jsonStr = exportToBitwardenJson(vaultState.items);
+    downloadJson(jsonStr, 'bitwarden-totp-export');
+    showTransientNotice(t.notices.exportedCount(vaultState.items.length));
+  };
+
+  function downloadJson(jsonStr: string, prefix: string) {
     const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `bitwarden-totp-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `${prefix}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showTransientNotice(t.notices.exportedCount(vaultState.items.length));
-  };
+  }
 
   const allInlineExpanded = filteredItems.length > 0 && filteredItems.every(item => expandedQrIds.has(item.id));
   const hasItems = vaultState.items.length > 0;
@@ -428,8 +326,8 @@ export default function App() {
     if (!window.confirm(t.clearAll(vaultState.items.length))) return;
     resetFilters();
     setExpandedQrIds(new Set());
-    setVaultState(EMPTY_VAULT_STATE);
-    showTransientNotice(t.notices.cleared);
+    setSettings(false);
+    change(() => EMPTY_VAULT_STATE, t.notices.cleared);
   }
 
   return (
@@ -497,6 +395,18 @@ export default function App() {
             </button>
           </header>
           <main className="vault">
+            {status !== 'saved' && status !== 'pending' && (
+              <div role="alert" className="vault-warning">
+                <p>{status === 'recovery' ? t.recovery : status === 'conflict' ? t.conflict : t.storageError}</p>
+                {status === 'recovery' && <>
+                  <button onClick={() => downloadJson(original ?? '', 'vaultotp-recovery')}>{t.backupOriginal}</button>
+                  <button onClick={() => { if (window.confirm(t.confirmRecovery)) recover(t.saved); }}>{t.recover}</button>
+                </>}
+                {status === 'failed' && <button onClick={() => retry(t.saved)}>{t.retry}</button>}
+                {status === 'conflict' && <button onClick={() => { if (window.confirm(t.discard)) refresh(true); }}>{t.reload}</button>}
+                {hasItems && <button onClick={handleExportBackupJson}>{t.header.exportJson}</button>}
+              </div>
+            )}
             <div className="heading">
               <h1 className="truncate" title={current.name}>{current.name}</h1>
               <button className="action primary" onClick={() => setImportModalTab('manual')}><Plus />{t.header.addKey}</button>
@@ -560,17 +470,16 @@ export default function App() {
         </div>
       </div>
       {isWorkspaceDragging && <div className="drop-overlay">{t.empty.dropHint}</div>}
-      {bannerNotice && !modalOpen && !menuOpen && <div className="notice animate-toast-in" role="status"><CheckCircle2 size={18} />{bannerNotice}</div>}
+      {bannerNotice && status === 'saved' && !modalOpen && !menuOpen && <div className="notice animate-toast-in" role="status"><CheckCircle2 size={18} />{bannerNotice}</div>}
 
       {account && (
         <AccountDialog item={account} folders={computedFolders} showIcons={showIcons}
           close={() => setAccount(null)} save={updated => {
-            setVaultState(prev => ({ ...prev, items: prev.items.map(item => item.id === updated.id ? updated : item) }));
+            change(prev => ({ ...prev, items: prev.items.map(item => item.id === updated.id ? updated : item) }), t.saved);
             if (selectedFolderId !== 'ALL' && (selectedFolderId === 'FAVORITES' ? !updated.favorite : selectedFolderId !== (updated.folderId || '__unassigned__'))) {
               setSelectedFolderId('ALL');
             }
             setAccount(null);
-            showTransientNotice(t.saved);
           }} />
       )}
       {settings && (
@@ -612,7 +521,7 @@ export default function App() {
           <ImportModal
             initialTab={importModalTab}
             initialFile={droppedFile}
-            hasItems={hasItems}
+            existing={vaultState.items}
             onImportResult={handleImportResult}
             onAddSingleItem={handleAddSingleItem}
             onClose={() => { setImportModalTab(null); setDroppedFile(null); }}
@@ -621,6 +530,7 @@ export default function App() {
 
         {qrModalIndex !== null && filteredItems.length > 0 && (
           <QrMigrationModal
+            key={filteredItems[qrModalIndex]?.id}
             items={filteredItems}
             activeIndex={qrModalIndex}
             onSelectIndex={(idx) => setQrModalIndex(idx)}

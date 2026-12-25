@@ -14,6 +14,7 @@ export interface VaultUri {
 
 export interface VaultTotpItem {
   id: string;
+  sourceId?: string;
   name: string;
   username: string;
   folderId: string | null;
@@ -264,7 +265,7 @@ export function parseBitwardenJson(
   );
 
   return {
-    items: parsedItems,
+    items: uniqueItems(parsedItems),
     folders,
     totalItemsInBackup: data.items.length,
     loginItemsInBackup,
@@ -317,4 +318,38 @@ export function exportToBitwardenJson(items: VaultTotpItem[]): string {
   };
 
   return JSON.stringify(payload, null, 2);
+}
+
+// Preserve the first occurrence of each ID and repair collisions, including those
+// from older snapshots. Reserve incoming IDs before allocating any suffixes.
+export function uniqueItems(items: VaultTotpItem[], existing: VaultTotpItem[] = []) {
+  const used = new Set(existing.map(item => item.id));
+  const reserved = new Set(items.map(item => item.id));
+  let suffix = 1;
+  return items.map(item => {
+    if (item.id && !used.has(item.id)) {
+      used.add(item.id);
+      return item;
+    }
+    let id: string;
+    do {
+      id = 'vaultotp-' + suffix++;
+    } while (reserved.has(id) || used.has(id));
+    used.add(id);
+    return { ...item, id, sourceId: item.sourceId ?? item.id };
+  });
+}
+
+// The same account can have multiple names, login addresses or Bitwarden IDs.
+export function previewImport(items: VaultTotpItem[], existing: VaultTotpItem[]) {
+  function identity({ totp }: VaultTotpItem) {
+    return JSON.stringify([totp.secret, totp.algorithm, totp.digits, totp.period, !!totp.isSteam]);
+  }
+  const seen = new Set(existing.map(identity));
+  return items.map(item => {
+    const key = identity(item);
+    const duplicate = seen.has(key);
+    seen.add(key);
+    return { item, duplicate };
+  });
 }

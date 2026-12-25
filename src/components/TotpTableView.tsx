@@ -1,3 +1,4 @@
+import { CopyFallback } from './CopyFallback';
 import { LanguageContext } from './LanguageContext';
 import { useClockMs } from './ClockContext';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -175,6 +176,7 @@ const TotpTableViewImpl: React.FC<TotpTableViewProps> = ({
 }) => {
   const t = React.useContext(LanguageContext);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [manualCopy, setManualCopy] = useState('');
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -185,7 +187,7 @@ const TotpTableViewImpl: React.FC<TotpTableViewProps> = ({
 
   const handleCopy = useCallback(async (id: string, code: string) => {
     const ok = await copyToClipboard(code);
-    if (!ok) return;
+    if (!ok) return setManualCopy(code);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     setCopiedId(id);
     copyTimerRef.current = setTimeout(() => {
@@ -196,6 +198,7 @@ const TotpTableViewImpl: React.FC<TotpTableViewProps> = ({
 
   return (
     <div className="animate-card-enter bg-white dark:bg-[#1D2430] border border-[#DCE1E8] dark:border-[#2B3445] rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.03)] overflow-hidden">
+      {manualCopy && <CopyFallback value={manualCopy} close={() => setManualCopy('')} />}
       <div className="code-list overflow-x-auto" tabIndex={0} role="region" aria-label={t.sidebar.allItems}>
         <table className="w-full text-left border-collapse">
           <thead>

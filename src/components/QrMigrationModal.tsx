@@ -1,3 +1,4 @@
+import { CopyFallback } from './CopyFallback';
 import { LanguageContext } from './LanguageContext';
 import { useClockMs } from './ClockContext';
 import React, { useEffect, useRef, useState } from 'react';
@@ -36,6 +37,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   const [qrError, setQrError] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<'uri' | 'secret' | 'otp' | null>(null);
+  const [manualCopy, setManualCopy] = useState('');
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const safeIndex = Math.max(0, Math.min(activeIndex, items.length - 1));
@@ -88,6 +90,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (manualCopy) return;
       if (e.key === 'Escape') {
         onClose();
       } else if (e.key === 'ArrowLeft' && safeIndex > 0) {
@@ -98,7 +101,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [safeIndex, items.length, onSelectIndex, onClose]);
+  }, [safeIndex, items.length, onSelectIndex, onClose, manualCopy]);
 
   if (!currentItem) return null;
 
@@ -106,7 +109,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
 
   const handleCopy = async (text: string, field: 'uri' | 'secret' | 'otp') => {
     const ok = await copyToClipboard(text);
-    if (!ok) return;
+    if (!ok) return setManualCopy(text);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     setCopiedField(field);
     copyTimerRef.current = setTimeout(() => {
@@ -140,6 +143,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
       aria-modal="true"
       aria-labelledby="qr-modal-title"
     >
+      {manualCopy && <CopyFallback value={manualCopy} close={() => setManualCopy('')} />}
       <div className="animate-modal-panel w-full max-w-xl bg-white dark:bg-[#161C26] border border-[#DCE1E8] dark:border-[#2B3445] rounded-xl shadow-[0_24px_48px_-12px_rgba(0,0,0,0.45)] overflow-hidden">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#DCE1E8] dark:border-[#2B3445]">

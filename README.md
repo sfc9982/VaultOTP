@@ -1,6 +1,6 @@
 # VaultOTP
 
-VaultOTP is a browser-based authenticator for people moving verification codes out of a Bitwarden export. Import an unencrypted JSON file, find an account, then copy its current code or scan its setup QR code with another authenticator. The interface supports English, Simplified Chinese, Traditional Chinese and Japanese. VaultOTP follows your browser language until you select a language in the top bar. Your choice is saved in this browser.
+VaultOTP is a browser-based authenticator for people moving verification codes out of a Bitwarden export. Import an unencrypted JSON file, find an account, then copy its current code or scan its setup QR code with another authenticator. The interface supports English, Simplified Chinese, Traditional Chinese and Japanese. VaultOTP follows your browser language until you select a language in Settings. Your choice is saved in this browser.
 
 ![VaultOTP list view with sample accounts](docs/vaultotp.png)
 
@@ -25,10 +25,14 @@ Open the URL printed by Vite, usually [localhost:3000](http://localhost:3000). N
 
 ## Use the authenticator
 
-1. Choose **Import Data** to select or paste an unencrypted Bitwarden JSON export. VaultOTP reads login entries with a valid `login.totp` field. With existing entries, the default merge keeps both copies of repeated imports.
+1. Choose **Import Data** to select or paste an unencrypted Bitwarden JSON export. VaultOTP reads login entries with a valid `login.totp` field. Review the preview before confirming. Matching keys with the same algorithm, digits, period and encoder are skipped by default. Choose **Keep duplicates** to include them.
 2. Alternatively, choose **Add Key** and enter a service name along with a Base32 secret, `otpauth://` URI, or `steam://` URI.
 3. Press **Ctrl+K** or **Cmd+K** to search. Click a code to copy it. **Esc** clears the search while the field is focused.
 4. Select **QR Code** for a single entry or **Batch QR Migration** for the filtered list. Verify that the destination app generates matching codes before removing the originals.
+
+Display names and usernames can be edited independently of the issuer and account labels used in migration QR codes and exported OTP URIs.
+
+If saving fails, keep the tab open and use **Retry** or export your changes. If another tab saved a conflicting version, export your edits before choosing **Load saved vault**. When recovery reports unreadable data, download the original snapshot before replacing it with the readable entries. Store that file privately because it contains plaintext keys.
 
 ## Development
 

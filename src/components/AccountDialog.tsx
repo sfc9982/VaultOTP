@@ -55,6 +55,8 @@ export function AccountDialog({ item, folders, showIcons, close, save }: Account
   const [favorite, setFavorite] = useState(item.favorite);
   const [error, setError] = useState('');
   const config = item.totp;
+  const [issuer, setIssuer] = useState(config.issuer);
+  const [otpAccount, setOtpAccount] = useState(config.account);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -84,13 +86,23 @@ export function AccountDialog({ item, folders, showIcons, close, save }: Account
     }
     const trimmedName = name.trim();
     const trimmedUsername = username.trim();
-    const totp = { ...config };
-    if (trimmedName !== item.name && config.issuer === item.name) totp.issuer = trimmedName;
-    if (trimmedUsername !== item.username && config.account === item.username) {
-      totp.account = trimmedUsername || totp.issuer;
+    const totp = { ...config, issuer: issuer.trim(), account: otpAccount.trim() };
+    const changed = totp.issuer !== config.issuer || totp.account !== config.account;
+    if (changed && (!totp.issuer || !totp.account || /:/.test(totp.issuer + totp.account))) {
+      return setError(t.labelError);
     }
-    save({ ...item, name: trimmedName, username: trimmedUsername, uri, domain, favorite,
-      folderId, folderName: folderName || t.sidebar.unassigned, totp, otpauthUri: buildOtpauthUri(totp) });
+    save({
+      ...item,
+      name: trimmedName,
+      username: trimmedUsername,
+      uri,
+      domain,
+      favorite,
+      folderId,
+      folderName: folderName || t.sidebar.unassigned,
+      totp,
+      otpauthUri: changed ? buildOtpauthUri(totp) : item.otpauthUri,
+    });
   }
 
   return (
@@ -106,6 +118,10 @@ export function AccountDialog({ item, folders, showIcons, close, save }: Account
               {folders.filter(f => f.id !== '__unassigned__').map(f => <option key={f.id} value={f.name} />)}
             </datalist>
             <label className="check-field"><input type="checkbox" checked={favorite} onChange={e => setFavorite(e.target.checked)} />{t.favorite}</label>
+            <h3>{t.provisioning}</h3>
+            <p>{t.labelHint}</p>
+            <label>{t.issuer}<input value={issuer} onChange={e => setIssuer(e.target.value)} /></label>
+            <label>{t.otpAccount}<input value={otpAccount} onChange={e => setOtpAccount(e.target.value)} /></label>
             {error && <p role="alert">{error}</p>}
           </div>
           <footer>
@@ -121,6 +137,8 @@ export function AccountDialog({ item, folders, showIcons, close, save }: Account
               <dt>{t.username}</dt><dd>{item.username || config.account || '—'}</dd>
               <dt>{t.website}</dt><dd>{item.uri || '—'}</dd>
               <dt>{t.table.folder}</dt><dd>{item.folderId ? item.folderName : t.sidebar.unassigned}</dd>
+              <dt>{t.issuer}</dt><dd>{config.issuer}</dd>
+              <dt>{t.otpAccount}</dt><dd>{config.account}</dd>
               <dt>{t.qrModal.params}</dt><dd>{config.algorithm} · {t.digits(config.digits)} · {t.seconds(config.period)}</dd>
             </dl>
           </div>
