@@ -43,4 +43,16 @@ GitHub Actions runs the TypeScript check, tests and production build on pushes a
 
 Vite writes static files to `dist/` with relative asset paths. Serve that directory over HTTPS. Browser storage is scoped to the origin, so changing the hostname or port opens a separate set of entries. Paths on the same host and port share storage.
 
+## Deploy to Cloudflare Pages
+
+The repository includes `wrangler.jsonc`, `.node-version` (`24`), `public/_headers` (strict CSP, security headers, and asset cache rules), `public/favicon.svg`, and `public/404.html`.
+
+- **Git integration**: Connect the repository in the Cloudflare dashboard with build command `npm run build` and output directory `dist` (`.node-version` pins Node.js 24).
+- **Direct upload**: Build locally and deploy with Wrangler:
+
+```sh
+npm run build
+npx wrangler pages deploy
+```
+
 VaultOTP is an independent project unaffiliated with Bitwarden.

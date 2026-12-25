@@ -21,7 +21,10 @@ let qrcodeModulePromise: Promise<typeof import('qrcode')> | null = null;
 
 function loadQrCode() {
   if (!qrcodeModulePromise) {
-    qrcodeModulePromise = import('qrcode');
+    qrcodeModulePromise = import('qrcode').catch((err) => {
+      qrcodeModulePromise = null;
+      throw err;
+    });
   }
   return qrcodeModulePromise;
 }
@@ -54,6 +57,7 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
   const [inlineQrUrl, setInlineQrUrl] = useState<string>('');
+  const [inlineQrError, setInlineQrError] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -94,11 +98,13 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
 
   useEffect(() => {
     setInlineQrUrl('');
+    setInlineQrError(false);
   }, [item.otpauthUri]);
 
   useEffect(() => {
     if (!inlineQrExpanded) return;
     let cancelled = false;
+    setInlineQrError(false);
     loadQrCode()
       .then((mod) => {
         const api = 'default' in mod && mod.default ? (mod.default as typeof mod) : mod;
@@ -115,7 +121,9 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
       .then((url) => {
         if (!cancelled) setInlineQrUrl(url);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setInlineQrError(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -321,7 +329,11 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
             {inlineQrExpanded && (
               <div className="pt-3 border-t border-slate-100 dark:border-[#2B3445]/80 flex flex-col items-center">
                 <div className="bg-white p-2.5 rounded-xl border border-[#DCE1E8] shadow-xs transition-transform duration-200 hover:scale-[1.02]">
-                  {inlineQrUrl ? (
+                  {inlineQrError ? (
+                    <p className="w-36 h-36 flex items-center justify-center text-xs text-red-600 text-center px-2">
+                      {t.qrError}
+                    </p>
+                  ) : inlineQrUrl ? (
                     <img
                       src={inlineQrUrl}
                       alt={t.card.qrAlt(item.name)}
