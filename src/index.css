@@ -25,7 +25,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Uniform 30s TOTP lifecycle animations */
+/* TOTP lifecycle animations */
 @keyframes totp-bar-drain {
   0% {
     transform: scaleX(1);
@@ -313,11 +313,18 @@ body:has(.vault-dialog[open]) { overflow: hidden; }
 .account-link { display: block; color: var(--accent); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 600; }
 .account-link:hover { text-decoration: underline; }
 .code-list td .account-link { min-height: 24px; }
-.countdown { position: relative; display: inline-grid; place-items: center; height: 36px; width: 36px; color: var(--accent); font-weight: 600; vertical-align: middle; }
-.countdown.warning { color: #b45309; }
-.dark .countdown.warning { color: #fbbf24; }
-.countdown.urgent { color: #dc2626; }
-.dark .countdown.urgent { color: #f87171; }
+.next-code { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); background: var(--canvas); font: 12px var(--font-mono); white-space: nowrap; }
+.countdown-bar { margin-top: 12px; height: 6px; border-radius: 6px; overflow: hidden; background: var(--line); color: var(--accent); }
+.countdown-bar > div { height: 100%; background: currentColor; transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .countdown-bar > div { animation: totp-bar-drain linear forwards; }
+  .countdown circle:last-child { animation: totp-ring-drain linear forwards; }
+}
+.countdown { font: 12px var(--font-mono); flex: none; position: relative; display: inline-grid; place-items: center; height: 36px; width: 36px; color: var(--accent); font-weight: 600; vertical-align: middle; }
+:is(.countdown, .countdown-bar).warning { color: #b45309; }
+.dark :is(.countdown, .countdown-bar).warning { color: #fbbf24; }
+:is(.countdown, .countdown-bar).urgent { color: #dc2626; }
+.dark :is(.countdown, .countdown-bar).urgent { color: #f87171; }
 .countdown svg { position: absolute; width: 36px; height: 36px; fill: none; stroke-width: 2.5; transform: rotate(-90deg); }
 .vault-dialog { margin: auto; width: min(520px, 94vw); max-height: 92dvh; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 16px 64px #08152d38; overscroll-behavior: contain; }
 .vault-dialog::backdrop { background: #07173099; }

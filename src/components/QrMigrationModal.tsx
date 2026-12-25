@@ -2,7 +2,7 @@ import { CopyFallback } from './CopyFallback';
 import { LanguageContext } from './LanguageContext';
 import { useClockMs } from './ClockContext';
 import React, { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import { useQrImage } from './useQrImage';
 import {
   X,
   ChevronLeft,
@@ -33,8 +33,6 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
 }) => {
   const t = React.useContext(LanguageContext);
   const nowMs = useClockMs();
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [qrError, setQrError] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<'uri' | 'secret' | 'otp' | null>(null);
   const [manualCopy, setManualCopy] = useState('');
@@ -42,6 +40,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
 
   const safeIndex = Math.max(0, Math.min(activeIndex, items.length - 1));
   const currentItem = items[safeIndex];
+  const { url: qrDataUrl, failed: qrError } = useQrImage(currentItem?.otpauthUri, 'migration');
 
   useEffect(() => {
     setShowSecret(false);
@@ -57,36 +56,6 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (!currentItem) return;
-    let cancelled = false;
-
-    QRCode.toDataURL(currentItem.otpauthUri, {
-      width: 280,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#0f172a',
-        light: '#ffffff',
-      },
-    })
-      .then((url) => {
-        if (!cancelled) {
-          setQrDataUrl(url);
-          setQrError(null);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setQrError(t.qrError);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentItem, t.qrError]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -119,7 +88,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   };
 
   const handleDownloadQr = () => {
-    if (!qrDataUrl || qrError) return;
+    if (!qrDataUrl) return;
     const a = document.createElement('a');
     a.href = qrDataUrl;
     const safeName =
@@ -159,6 +128,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            autoFocus
             aria-label={t.qrModal.closeAria}
             className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1D2430] transition-all duration-150 active:scale-90 cursor-pointer"
           >
@@ -216,7 +186,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                 className="bg-white p-3 rounded-xl border border-[#DCE1E8] shadow-sm flex items-center justify-center w-56 h-56 transition-transform duration-200 hover:scale-[1.02]"
               >
                 {qrError ? (
-                  <p className="text-xs text-red-600 text-center px-3">{qrError}</p>
+                  <p className="text-xs text-red-600 text-center px-3">{t.qrError}</p>
                 ) : qrDataUrl ? (
                   <img
                     src={qrDataUrl}
@@ -224,12 +194,12 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
                     className="w-full h-full object-contain"
                   />
                 ) : (
-                  <div className="w-48 h-48 bg-slate-100 animate-pulse rounded-lg" />
+                  <div role="status" aria-label={t.qrLoading} className="w-48 h-48 bg-slate-100 animate-pulse rounded-lg" />
                 )}
               </div>
               <button
                 type="button"
-                disabled={!qrDataUrl || Boolean(qrError)}
+                disabled={!qrDataUrl}
                 onClick={handleDownloadQr}
                 className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-[#175DDC] dark:hover:text-[#60A5FA] disabled:opacity-40 transition-colors cursor-pointer"
               >

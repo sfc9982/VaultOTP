@@ -39,7 +39,8 @@ import { TotpCard } from './components/TotpCard';
 import { TotpTableView } from './components/TotpTableView';
 import { ClockProvider } from './components/ClockContext';
 
-import { LOCALE_OPTIONS, TRANSLATIONS, resolveLocale } from './utils/i18n';
+import { LOCALE_OPTIONS, TRANSLATIONS, resolveLocale, type Locale } from './utils/i18n';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LanguageContext } from './components/LanguageContext';
 
 import { AccountDialog, VaultDialog } from './components/AccountDialog';
@@ -63,6 +64,17 @@ export default function App() {
     document.title = 'VaultOTP — ' + t.appTitle;
   }, [locale, t]);
 
+  return (
+    <LanguageContext.Provider value={t}>
+      <ErrorBoundary>
+        <Workspace locale={locale} setLocale={setLocale} />
+      </ErrorBoundary>
+    </LanguageContext.Provider>
+  );
+}
+
+function Workspace({ locale, setLocale }: { locale: Locale; setLocale: (locale: Locale) => void }) {
+  const t = React.useContext(LanguageContext);
   const [darkMode, setDarkMode] = useState(() => preference('theme') === 'dark');
   const [showIcons, setShowIcons] = useState(() => preference('icons') !== 'off');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -94,15 +106,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (settings || account) return;
-    if (modalOpen) {
-      const firstField = document.getElementById('manual-service-name');
-      (firstField ?? document.querySelector<HTMLElement>('[role="dialog"] button'))?.focus();
-    } else if (focusOrigin.current) {
-      focusOrigin.current.focus();
-      focusOrigin.current = null;
-    }
-  }, [modalOpen, settings, account]);
+    if (modalOpen || !focusOrigin.current) return;
+    const trigger = focusOrigin.current;
+    focusOrigin.current = null;
+    trigger.focus();
+    if (document.activeElement === document.body) searchRef.current?.focus();
+  }, [modalOpen]);
 
   useEffect(() => {
     if (modalOpen) return;
@@ -331,7 +340,6 @@ export default function App() {
   }
 
   return (
-    <LanguageContext.Provider value={t}>
     <ClockProvider active={hasItems}>
     <div className="workspace"
       onDragOver={event => {
@@ -540,6 +548,5 @@ export default function App() {
       </Suspense>
     </div>
     </ClockProvider>
-    </LanguageContext.Provider>
   );
 }

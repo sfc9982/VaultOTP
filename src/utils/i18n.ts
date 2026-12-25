@@ -44,6 +44,13 @@ export interface Translations {
   digits: (value: number) => string;
   seconds: (value: number) => string;
   qrError: string;
+  qrLoading: string;
+  errorTitle: string;
+  errorHelp: string;
+  reloadPage: string;
+  resetData: string;
+  resetConfirm: string;
+  resetFailed: string;
   invalidKey: string;
   encrypted: string;
   missingItems: string;
@@ -233,6 +240,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     digits: (value) => `${value} 位`,
     seconds: (value) => `${value} 秒`,
     qrError: '二维码生成失败',
+    qrLoading: '正在生成二维码',
+    errorTitle: '无法显示 VaultOTP',
+    errorHelp: '请重新加载页面后再试。',
+    reloadPage: '重新加载',
+    resetData: '清除已保存的数据',
+    resetConfirm: '清除本浏览器保存的所有 VaultOTP 账户并重新加载？此操作无法撤销。',
+    resetFailed: '无法清除已保存的数据。',
     invalidKey: '无效的 TOTP 密钥',
     encrypted: '检测到加密导出，请选择未加密的 Bitwarden JSON 文件。',
     missingItems: 'Bitwarden JSON 缺少 items 数组。',
@@ -420,6 +434,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     digits: (value) => `${value} digits`,
     seconds: (value) => `${value} s`,
     qrError: 'Could not generate the QR code.',
+    qrLoading: 'Generating QR code',
+    errorTitle: 'VaultOTP could not open',
+    errorHelp: 'Reload the page to try again.',
+    reloadPage: 'Reload',
+    resetData: 'Clear saved data',
+    resetConfirm: 'Clear all VaultOTP accounts saved in this browser and reload? This cannot be undone.',
+    resetFailed: 'Could not clear saved data.',
     invalidKey: 'Invalid TOTP key.',
     encrypted: 'Choose an unencrypted Bitwarden JSON export.',
     missingItems: 'The Bitwarden JSON file must contain an items array.',
@@ -607,6 +628,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     digits: (value) => `${value} 位`,
     seconds: (value) => `${value} 秒`,
     qrError: '無法產生 QR 碼',
+    qrLoading: '正在產生 QR 碼',
+    errorTitle: '無法顯示 VaultOTP',
+    errorHelp: '請重新載入頁面後再試。',
+    reloadPage: '重新載入',
+    resetData: '清除已儲存的資料',
+    resetConfirm: '清除此瀏覽器中儲存的所有 VaultOTP 帳號並重新載入？此操作無法復原。',
+    resetFailed: '無法清除已儲存的資料。',
     invalidKey: '無效的 TOTP 金鑰',
     encrypted: '請選擇未加密的 Bitwarden JSON 匯出檔。',
     missingItems: 'Bitwarden JSON 缺少 items 陣列。',
@@ -794,6 +822,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     digits: (value) => `${value} 桁`,
     seconds: (value) => `${value} 秒`,
     qrError: 'QR コードを生成できませんでした。',
+    qrLoading: 'QR コードを生成中',
+    errorTitle: 'VaultOTP を開けませんでした',
+    errorHelp: 'ページを再読み込みしてください。',
+    reloadPage: '再読み込み',
+    resetData: '保存済みデータを消去',
+    resetConfirm: 'このブラウザーに保存されたすべての VaultOTP アカウントを消去して再読み込みしますか？この操作は取り消せません。',
+    resetFailed: '保存済みデータを消去できませんでした。',
     invalidKey: 'TOTP キーが無効です。',
     encrypted: '暗号化されていない Bitwarden JSON ファイルを選択してください。',
     missingItems: 'Bitwarden JSON に items 配列がありません。',

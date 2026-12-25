@@ -1,5 +1,7 @@
+import { Countdown, NextCode, countdownPhase } from './Countdown';
 import { CopyFallback } from './CopyFallback';
 import { LanguageContext } from './LanguageContext';
+import { useQrImage } from './useQrImage';
 import { useClockMs } from './ClockContext';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -10,25 +12,12 @@ import {
   Eye,
   EyeOff,
   Trash2,
-  ArrowRight,
   Maximize2,
 } from 'lucide-react';
 import { VaultTotpItem } from '../utils/bitwardenParser';
 import { SiteIcon } from './SiteIcon';
 import { generateTotp } from '../utils/totp';
 import { copyToClipboard } from '../utils/clipboard';
-
-let qrcodeModulePromise: Promise<typeof import('qrcode')> | null = null;
-
-function loadQrCode() {
-  if (!qrcodeModulePromise) {
-    qrcodeModulePromise = import('qrcode').catch((err) => {
-      qrcodeModulePromise = null;
-      throw err;
-    });
-  }
-  return qrcodeModulePromise;
-}
 
 interface TotpCardProps {
   item: VaultTotpItem;
@@ -57,8 +46,9 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
   const nowMs = useClockMs();
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
-  const [inlineQrUrl, setInlineQrUrl] = useState<string>('');
-  const [inlineQrError, setInlineQrError] = useState(false);
+  const { url: inlineQrUrl, failed: inlineQrError } = useQrImage(
+    inlineQrExpanded ? item.otpauthUri : undefined, 'inline'
+  );
   const [manualCopy, setManualCopy] = useState('');
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -68,68 +58,8 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
     };
   }, []);
 
-  const period = item.totp.period > 0 ? item.totp.period : 30;
-  const remainingPreview = period - (Math.floor(nowMs / 1000) % period);
-  const showNextBadge = showNextCode || remainingPreview <= 6;
-  const otp = generateTotp(item.totp, nowMs, { includeNext: showNextBadge });
-  const isExpiring = otp.remainingSeconds <= 5;
-  const isWarning = otp.remainingSeconds > 5 && otp.remainingSeconds <= 10;
-
-  // Lock initial cycle phase per counter window so the CSS linear animation
-  // interpolates uniformly at 60fps without resetting on 1-second state ticks.
-  const cycleSyncRef = useRef<{ counter: number; period: number; elapsedSec: number } | null>(
-    null
-  );
-  if (
-    !cycleSyncRef.current ||
-    cycleSyncRef.current.counter !== otp.counter ||
-    cycleSyncRef.current.period !== otp.period
-  ) {
-    const liveClockMs = Math.abs(Date.now() - nowMs) < 2000 ? Date.now() : nowMs;
-    const elapsedSec = Math.max(
-      0,
-      Math.min(otp.period, (liveClockMs / 1000) % otp.period)
-    );
-    cycleSyncRef.current = {
-      counter: otp.counter,
-      period: otp.period,
-      elapsedSec,
-    };
-  }
-  const negativeDelay = `-${cycleSyncRef.current.elapsedSec.toFixed(3)}s`;
-
-  useEffect(() => {
-    setInlineQrUrl('');
-    setInlineQrError(false);
-  }, [item.otpauthUri]);
-
-  useEffect(() => {
-    if (!inlineQrExpanded) return;
-    let cancelled = false;
-    setInlineQrError(false);
-    loadQrCode()
-      .then((mod) => {
-        const api = 'default' in mod && mod.default ? (mod.default as typeof mod) : mod;
-        return api.toDataURL(item.otpauthUri, {
-          width: 176,
-          margin: 1,
-          errorCorrectionLevel: 'M',
-          color: {
-            dark: '#161c26',
-            light: '#ffffff',
-          },
-        });
-      })
-      .then((url) => {
-        if (!cancelled) setInlineQrUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setInlineQrError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [inlineQrExpanded, item.otpauthUri]);
+  const otp = generateTotp(item.totp, nowMs, { includeNext: showNextCode });
+  const isExpiring = countdownPhase(otp.remainingSeconds) === 'urgent';
 
   const handleCopyOtp = async () => {
     const ok = await copyToClipboard(otp.code);
@@ -141,24 +71,6 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
       copyTimerRef.current = null;
     }, 1500);
   };
-
-  const progressColor = isExpiring
-    ? 'bg-red-500 dark:bg-red-500'
-    : isWarning
-      ? 'bg-amber-500 dark:bg-amber-400'
-      : 'bg-[#175DDC] dark:bg-[#3B82F6]';
-
-  const ringStrokeColor = isExpiring
-    ? 'stroke-red-500 dark:stroke-red-500'
-    : isWarning
-      ? 'stroke-amber-500 dark:stroke-amber-400'
-      : 'stroke-[#175DDC] dark:stroke-[#3B82F6]';
-
-  const countdownTextColor = isExpiring
-    ? 'text-red-600 dark:text-red-400 font-semibold'
-    : isWarning
-      ? 'text-amber-600 dark:text-amber-400 font-medium'
-      : 'text-slate-600 dark:text-slate-300';
 
   return (
     <article
@@ -232,76 +144,11 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
               </span>
             </button>
 
-            <span
-              title={t.card.nextCodeTitle}
-              aria-hidden={!showNextBadge}
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F3F5F8] dark:bg-[#161C26] border border-[#DCE1E8]/70 dark:border-[#2B3445] text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums select-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                showNextBadge
-                  ? 'opacity-100 translate-x-0 scale-100'
-                  : 'opacity-0 -translate-x-1.5 scale-95 pointer-events-none w-0 px-0 border-0 overflow-hidden'
-              }`}
-            >
-              <ArrowRight className="w-3 h-3 opacity-75 shrink-0" />
-              <span className="whitespace-nowrap">{otp.formattedNextCode}</span>
-            </span>
+            <NextCode code={otp.formattedNextCode} />
           </div>
-
-          {/* Per-Card Circular Lifecycle Ring with Uniform Linear Drain */}
-          <div
-            data-testid={`totp-ring-${item.id}`}
-            title={t.card.remainingTitle(otp.remainingSeconds)}
-            className="relative w-10 h-10 flex items-center justify-center shrink-0 select-none"
-          >
-            <svg
-              className="w-10 h-10 -rotate-90"
-              viewBox="0 0 40 40"
-              aria-hidden="true"
-            >
-              <circle
-                cx="20"
-                cy="20"
-                r="16"
-                fill="none"
-                strokeWidth="3"
-                className="stroke-slate-100 dark:stroke-[#252E3D]"
-              />
-              <circle
-                key={`ring-${otp.counter}`}
-                cx="20"
-                cy="20"
-                r="16"
-                fill="none"
-                strokeWidth="3"
-                strokeLinecap="round"
-                pathLength={100}
-                className={`transition-colors duration-300 ${ringStrokeColor}`}
-                style={{
-                  strokeDasharray: 100,
-                  animation: `totp-ring-drain ${otp.period}s linear ${negativeDelay} 1 normal forwards`,
-                }}
-              />
-            </svg>
-            <span
-              className={`absolute inset-0 flex items-center justify-center text-[11px] font-mono tabular-nums transition-colors duration-200 ${countdownTextColor}`}
-            >
-              {otp.remainingSeconds}
-            </span>
-          </div>
+          <Countdown otp={otp} id={item.id} />
         </div>
-
-        {/* Per-Card Linear Countdown Bar (Uniform Linear scaleX Interpolation) */}
-        <div
-          data-testid={`totp-bar-${item.id}`}
-          className="mt-3 w-full h-1.5 bg-slate-100 dark:bg-[#252E3D] rounded-full overflow-hidden"
-        >
-          <div
-            key={`bar-${otp.counter}`}
-            className={`h-full w-full origin-left rounded-full transition-colors duration-300 ${progressColor}`}
-            style={{
-              animation: `totp-bar-drain ${otp.period}s linear ${negativeDelay} 1 normal forwards`,
-            }}
-          />
-        </div>
+        <Countdown otp={otp} id={item.id} bar />
 
         {/* Smooth Accordion: Inline Secret Preview */}
         <div
@@ -343,7 +190,7 @@ const TotpCardImpl: React.FC<TotpCardProps> = ({
                       className="w-36 h-36 object-contain"
                     />
                   ) : (
-                    <div className="w-36 h-36 bg-slate-100 animate-pulse rounded-lg" />
+                    <div role="status" aria-label={t.qrLoading} className="w-36 h-36 bg-slate-100 animate-pulse rounded-lg" />
                   )}
                 </div>
               </div>

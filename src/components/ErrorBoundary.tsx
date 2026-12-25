@@ -1,4 +1,6 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { LanguageContext } from './LanguageContext';
+import { STORAGE_KEY } from '../utils/vaultStorage';
+import { Component, type ContextType, type ReactNode } from 'react';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -15,22 +17,22 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo) {
-    // Keep secrets out of error reporting logs.
-  }
+  static contextType = LanguageContext;
+  declare context: ContextType<typeof LanguageContext>;
 
   private handleReload = () => {
     window.location.reload();
   };
 
   private handleResetStorage = () => {
-    if (!window.confirm('Clear saved VaultOTP data in this browser and reload? This cannot be undone.')) {
+    if (!window.confirm(this.context.resetConfirm)) {
       return;
     }
     try {
-      localStorage.removeItem('vaultotp_bitwarden_state_v2');
+      localStorage.removeItem(STORAGE_KEY);
     } catch {
-      // ignore storage errors
+      window.alert(this.context.resetFailed);
+      return;
     }
     window.location.reload();
   };
@@ -40,16 +42,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.children;
     }
 
+    const t = this.context;
     return (
       <main className="empty-panel" style={{ margin: '32px auto', maxWidth: 520 }}>
-        <h2>Something went wrong</h2>
-        <p>VaultOTP could not render your saved data. Reload the page to try again.</p>
+        <h2>{t.errorTitle}</h2>
+        <p>{t.errorHelp}</p>
         <div className="data-actions" style={{ justifyContent: 'center' }}>
           <button type="button" className="action primary" onClick={this.handleReload}>
-            Reload
+            {t.reloadPage}
           </button>
           <button type="button" className="action danger" onClick={this.handleResetStorage}>
-            Clear saved data
+            {t.resetData}
           </button>
         </div>
       </main>

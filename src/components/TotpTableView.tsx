@@ -1,8 +1,9 @@
+import { Countdown, NextCode, countdownPhase } from './Countdown';
 import { CopyFallback } from './CopyFallback';
 import { LanguageContext } from './LanguageContext';
 import { useClockMs } from './ClockContext';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, Check, QrCode, Star, Trash2, ArrowRight } from 'lucide-react';
+import { Copy, Check, QrCode, Star, Trash2 } from 'lucide-react';
 import { VaultTotpItem } from '../utils/bitwardenParser';
 import { SiteIcon } from './SiteIcon';
 import { generateTotp } from '../utils/totp';
@@ -34,8 +35,7 @@ const TotpTableRow = React.memo<TotpTableRowProps>(function TotpTableRow({
   const t = React.useContext(LanguageContext);
   const nowMs = useClockMs();
   const otp = generateTotp(item.totp, nowMs, { includeNext: showNextCode });
-  const isExpiring = otp.remainingSeconds <= 5;
-  const isWarning = otp.remainingSeconds > 5 && otp.remainingSeconds <= 10;
+  const isExpiring = countdownPhase(otp.remainingSeconds) === 'urgent';
 
   return (
     <tr className="hover:bg-[#F3F5F8]/60 dark:hover:bg-[#252E3D]/60 transition-colors duration-150">
@@ -87,32 +87,11 @@ const TotpTableRow = React.memo<TotpTableRowProps>(function TotpTableRow({
               {otp.formattedCode}
             </span>
           </button>
-          {showNextCode && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#F3F5F8] dark:bg-[#161C26] border border-[#DCE1E8]/70 dark:border-[#2B3445] font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              <ArrowRight className="w-3 h-3 opacity-70" />
-              {otp.formattedNextCode}
-            </span>
-          )}
+          <NextCode code={otp.formattedNextCode} />
         </div>
       </td>
       <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums">
-        <span
-          className={
-            isExpiring
-              ? 'countdown urgent'
-              : isWarning
-                ? 'countdown warning'
-                : 'countdown'
-          }
-          title={t.card.remainingTitle(otp.remainingSeconds)}
-        >
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <circle cx="18" cy="18" r="15" stroke="var(--line)" />
-            <circle cx="18" cy="18" r="15" stroke="currentColor" pathLength="100"
-              strokeDasharray="100" strokeDashoffset={100 * (1 - otp.remainingSeconds / otp.period)} />
-          </svg>
-          {otp.remainingSeconds}
-        </span>
+        <Countdown otp={otp} id={item.id} />
       </td>
       <td className="py-2.5 pl-3 pr-4 text-right">
         <div className="inline-flex items-center justify-end gap-1.5">

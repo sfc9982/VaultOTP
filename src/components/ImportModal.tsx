@@ -55,6 +55,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [manualDigits, setManualDigits] = useState<number>(6);
   const [manualPeriod, setManualPeriod] = useState<number>(30);
 
+  const previewTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (activeTab === 'json' && preview) previewTitle.current?.focus();
+  }, [preview, activeTab]);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -258,7 +263,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           <form onSubmit={handleParseTextSubmit} className="animate-card-enter p-6 space-y-4">
             {preview ? (
               <section className="import-preview">
-                <h3>{t.preview} · {t.count(selected.length)}</h3>
+                <h3 ref={previewTitle} tabIndex={-1}>{t.preview} · {t.count(selected.length)}</h3>
                 <ul>
                   {rows.map(({ item, duplicate }) => (
                     <li key={item.id}>
@@ -313,6 +318,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   {t.importModal.dropText}{' '}
                   <button
                     type="button"
+                    autoFocus
                     onClick={() => fileInputRef.current?.click()}
                     className="text-[#175DDC] dark:text-[#60A5FA] font-semibold hover:underline cursor-pointer"
                   >
@@ -389,6 +395,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   {t.importModal.serviceName}
                 </label>
                 <input
+                  autoFocus
                   id="manual-service-name"
                   type="text"
                   value={manualName}
