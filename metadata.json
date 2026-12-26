@@ -1,5 +1,0 @@
-{
-  "name": "VaultOTP",
-  "description": "Local-first TOTP authenticator and QR code migration utility for Bitwarden JSON vault exports.",
-  "requestFramePermissions": []
-}

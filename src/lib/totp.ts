@@ -93,6 +93,30 @@ export function decodeBase32(input: string): Uint8Array {
   return new Uint8Array(output);
 }
 
+/**
+ * Encodes raw bytes into unpadded uppercase Base32 (RFC 4648).
+ */
+export function encodeBase32(bytes: Uint8Array): string {
+  if (bytes.length === 0) {
+    throw new Error('Cannot encode empty byte array as Base32');
+  }
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
 function getCachedSecretBytes(secret: string): Uint8Array {
   const cached = secretBytesCache.get(secret);
   if (cached) return cached;

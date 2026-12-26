@@ -1,41 +1,10 @@
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Pencil, X } from 'lucide-react';
-import { LanguageContext } from './LanguageContext';
+import { useContext, useState } from 'react';
+import { Pencil } from 'lucide-react';
+import { LanguageContext } from '../context/LanguageContext';
 import { SiteIcon } from './SiteIcon';
-import { buildOtpauthUri } from '../utils/totp';
-import type { VaultTotpItem } from '../utils/bitwardenParser';
-
-interface DialogProps {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}
-
-export function VaultDialog({ title, close, children }: DialogProps) {
-  const t = useContext(LanguageContext);
-  const titleId = useId();
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return (
-    <dialog
-      className="vault-dialog"
-      ref={ref}
-      onCancel={close}
-      onClick={event => { if (event.target === event.currentTarget) close(); }}
-      aria-labelledby={titleId}
-    >
-      <header>
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" aria-label={t.notices.close} onClick={close}><X size={20} /></button>
-      </header>
-      {children}
-    </dialog>
-  );
-}
+import { VaultDialog } from './VaultDialog';
+import { buildOtpauthUri } from '../lib/totp';
+import type { VaultTotpItem } from '../lib/bitwardenParser';
 
 interface AccountProps {
   item: VaultTotpItem;

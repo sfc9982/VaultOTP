@@ -1,21 +1,33 @@
 import test from 'node:test';
-import { readSnapshot, saveSnapshot } from './vaultStorage';
+import { readSnapshot, saveSnapshot } from '../lib/vaultStorage';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
   cleanBase32Secret,
   decodeBase32,
+  encodeBase32,
   generateTotp,
   parseTotpField,
   buildOtpauthUri,
-} from './totp';
+} from '../lib/totp';
+import {
+  buildOtpMigrationUris,
+  exportOtpauthUriList,
+  parseOtpauthUriList,
+  parseOtpMigrationUri,
+} from '../lib/otpMigration';
+import {
+  decryptVaultJson,
+  encryptVaultJson,
+  parseEncryptedEnvelope,
+} from '../lib/vaultCrypto';
 import {
   parseBitwardenJson,
   exportToBitwardenJson,
   previewImport,
   uniqueItems,
-} from './bitwardenParser';
-import { resolveLocale, TRANSLATIONS } from './i18n';
+} from '../lib/bitwardenParser';
+import { resolveLocale, TRANSLATIONS } from '../lib/i18n';
 
 test('Base32 cleaning and decoding handles spaces, hyphens, and lowercase', () => {
   const raw = 'jbsw y3dp-ehpk 3pxp===';
@@ -394,4 +406,96 @@ test('provisioning labels differing only by case survive QR round trips', () => 
 test('literal TOTP service names survive migration independently of display aliases', () => {
   const config = { ...sampleVault().items[0].totp, issuer: 'TOTP', account: 'TOTP' };
   assert.equal(parseTotpField(buildOtpauthUri(config), 'Alias').account, 'TOTP');
+});
+
+test('encodeBase32 round-trips with decodeBase32', () => {
+  const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  assert.equal(encodeBase32(decodeBase32(secret)), secret);
+  assert.equal(encodeBase32(decodeBase32('JBSWY3DPEHPK3PXP')), 'JBSWY3DPEHPK3PXP');
+  assert.throws(() => encodeBase32(new Uint8Array(0)), /empty/i);
+});
+
+test('otpauth-migration:// encodes and decodes TOTP batches and skips incompatible items', () => {
+  const items = [
+    {
+      id: 'm1',
+      name: 'GitHub',
+      username: 'alice@example.com',
+      folderId: null,
+      folderName: 'No Folder',
+      favorite: false,
+      domain: null,
+      uri: null,
+      notes: null,
+      rawTotp: 'JBSWY3DPEHPK3PXP',
+      totp: { secret: 'JBSWY3DPEHPK3PXP', issuer: 'GitHub', account: 'alice@example.com', algorithm: 'SHA1' as const, digits: 6, period: 30 },
+      otpauthUri: '',
+    },
+    {
+      id: 'm2',
+      name: 'Cloudflare',
+      username: 'ops@example.com',
+      folderId: null,
+      folderName: 'No Folder',
+      favorite: false,
+      domain: null,
+      uri: null,
+      notes: null,
+      rawTotp: 'MFRGGZDFMZTWQ2LK',
+      totp: { secret: 'MFRGGZDFMZTWQ2LK', issuer: 'Cloudflare', account: 'ops@example.com', algorithm: 'SHA256' as const, digits: 8, period: 30 },
+      otpauthUri: '',
+    },
+    {
+      id: 'm3',
+      name: 'Steam',
+      username: 'gamer',
+      folderId: null,
+      folderName: 'No Folder',
+      favorite: false,
+      domain: null,
+      uri: null,
+      notes: null,
+      rawTotp: 'steam://JBSWY3DPEHPK3PXP',
+      totp: { secret: 'JBSWY3DPEHPK3PXP', issuer: 'Steam', account: 'gamer', algorithm: 'SHA1' as const, digits: 5, period: 30, isSteam: true },
+      otpauthUri: '',
+    },
+  ];
+  items.forEach((item) => { item.otpauthUri = buildOtpauthUri(item.totp); });
+
+  const { uris, skipped } = buildOtpMigrationUris(items, 1);
+  assert.equal(skipped, 1);
+  assert.equal(uris.length, 2);
+
+  const parsed = parseOtpMigrationUri(uris.join('\n'));
+  assert.equal(parsed.totpItemsCount, 2);
+  assert.equal(parsed.items[0].totp.secret, 'JBSWY3DPEHPK3PXP');
+  assert.equal(parsed.items[0].totp.algorithm, 'SHA1');
+  assert.equal(parsed.items[1].totp.secret, 'MFRGGZDFMZTWQ2LK');
+  assert.equal(parsed.items[1].totp.algorithm, 'SHA256');
+  assert.equal(parsed.items[1].totp.digits, 8);
+});
+
+test('otpauth:// URI list export and import round-trip', () => {
+  const items = sampleVault().items.map((item) => ({ ...item, otpauthUri: buildOtpauthUri(item.totp) }));
+  const exported = exportOtpauthUriList(items);
+  const reimported = parseOtpauthUriList(exported);
+  assert.equal(reimported.totpItemsCount, items.length);
+  assert.equal(reimported.items[0].totp.secret, items[0].totp.secret);
+});
+
+test('AES-GCM vault encryption round-trips and rejects wrong passphrase or tampering', async () => {
+  const plaintext = JSON.stringify({ encrypted: false, items: sampleVault().items });
+  const encrypted = await encryptVaultJson(plaintext, 'correct horse battery staple');
+  const envelope = parseEncryptedEnvelope(encrypted);
+  assert.ok(envelope);
+  assert.equal(envelope.kdf, 'PBKDF2-SHA256');
+  assert.ok(!encrypted.includes(sampleVault().items[0].totp.secret));
+
+  const decrypted = await decryptVaultJson(encrypted, 'correct horse battery staple');
+  assert.equal(decrypted, plaintext);
+
+  await assert.rejects(() => decryptVaultJson(encrypted, 'wrong passphrase'));
+
+  const tampered = JSON.stringify({ ...envelope, data: envelope.data.slice(0, -4) + 'AAAA' });
+  await assert.rejects(() => decryptVaultJson(tampered, 'correct horse battery staple'));
 });

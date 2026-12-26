@@ -59,7 +59,7 @@ function hydrateVaultItem(item: VaultTotpItem): VaultTotpItem {
   };
 }
 
-function serializeVaultState(state: BitwardenParseResult): string {
+export function serializeVaultState(state: BitwardenParseResult): string {
   return JSON.stringify({
     totalItemsInBackup: state.totalItemsInBackup,
     loginItemsInBackup: state.loginItemsInBackup,
@@ -108,7 +108,7 @@ export function readSnapshot(raw: string | null): Snapshot {
   return { raw, vault: EMPTY_VAULT_STATE, damaged: true };
 }
 
-export type SaveStatus = 'saved' | 'pending' | 'conflict' | 'failed' | 'recovery';
+export type SaveStatus = 'saved' | 'pending' | 'conflict' | 'failed' | 'recovery' | 'locked';
 
 export function saveSnapshot(storage: Pick<Storage, 'getItem' | 'setItem'>, snapshot: Snapshot): SaveStatus {
   if (snapshot.damaged) return 'recovery';

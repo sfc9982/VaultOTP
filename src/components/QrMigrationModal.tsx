@@ -1,10 +1,10 @@
 import { CopyFallback } from './CopyFallback';
-import { LanguageContext } from './LanguageContext';
-import { useClockMs } from './ClockContext';
+import { VaultDialog } from './VaultDialog';
+import { LanguageContext } from '../context/LanguageContext';
+import { useClockMs } from '../context/ClockContext';
 import React, { useEffect, useRef, useState } from 'react';
-import { useQrImage } from './useQrImage';
+import { useQrImage } from '../hooks/useQrImage';
 import {
-  X,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -14,9 +14,9 @@ import {
   Smartphone,
   Download,
 } from 'lucide-react';
-import { VaultTotpItem } from '../utils/bitwardenParser';
-import { generateTotp } from '../utils/totp';
-import { copyToClipboard } from '../utils/clipboard';
+import { VaultTotpItem } from '../lib/bitwardenParser';
+import { generateTotp } from '../lib/totp';
+import { copyToClipboard } from '../lib/clipboard';
 
 interface QrMigrationModalProps {
   items: VaultTotpItem[];
@@ -60,9 +60,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (manualCopy) return;
-      if (e.key === 'Escape') {
-        onClose();
-      } else if (e.key === 'ArrowLeft' && safeIndex > 0) {
+      if (e.key === 'ArrowLeft' && safeIndex > 0) {
         onSelectIndex(safeIndex - 1);
       } else if (e.key === 'ArrowRight' && safeIndex < items.length - 1) {
         onSelectIndex(safeIndex + 1);
@@ -70,7 +68,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [safeIndex, items.length, onSelectIndex, onClose, manualCopy]);
+  }, [safeIndex, items.length, onSelectIndex, manualCopy]);
 
   if (!currentItem) return null;
 
@@ -103,39 +101,14 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
   );
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F17]/70 backdrop-blur-xs p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="qr-modal-title"
-    >
+    <>
       {manualCopy && <CopyFallback value={manualCopy} close={() => setManualCopy('')} />}
-      <div className="animate-modal-panel w-full max-w-xl bg-white dark:bg-[#161C26] border border-[#DCE1E8] dark:border-[#2B3445] rounded-xl shadow-[0_24px_48px_-12px_rgba(0,0,0,0.45)] overflow-hidden">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#DCE1E8] dark:border-[#2B3445]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Smartphone className="w-4 h-4 text-[#175DDC] dark:text-[#60A5FA] shrink-0" />
-            <h2
-              id="qr-modal-title"
-              className="text-base font-semibold text-[#161C26] dark:text-slate-100 truncate"
-            >
-              {t.qrModal.title}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            autoFocus
-            aria-label={t.qrModal.closeAria}
-            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1D2430] transition-all duration-150 active:scale-90 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
+      <VaultDialog
+        title={t.qrModal.title}
+        size="medium"
+        icon={<Smartphone className="w-4 h-4 text-[#175DDC] dark:text-[#60A5FA] shrink-0" />}
+        close={onClose}
+      >
         {/* Modal Body */}
         <div key={currentItem.id} className="animate-card-enter p-3 sm:p-6">
           {/* Carousel Step Indicator & Navigation */}
@@ -338,7 +311,7 @@ export const QrMigrationModal: React.FC<QrMigrationModalProps> = ({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </VaultDialog>
+    </>
   );
 };

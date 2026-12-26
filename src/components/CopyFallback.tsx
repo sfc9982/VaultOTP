@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef } from 'react';
-import { LanguageContext } from './LanguageContext';
-import { VaultDialog } from './AccountDialog';
+import { LanguageContext } from '../context/LanguageContext';
+import { VaultDialog } from './VaultDialog';
 
 export function CopyFallback({ value, close }: { value: string; close: () => void }) {
   const t = useContext(LanguageContext);

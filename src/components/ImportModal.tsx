@@ -1,7 +1,8 @@
-import { LanguageContext } from './LanguageContext';
+import { LanguageContext } from '../context/LanguageContext';
+import { VaultDialog } from './VaultDialog';
+import { QrScanner } from './QrScanner';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  X,
   Upload,
   FileJson,
   PlusCircle,
@@ -13,8 +14,10 @@ import {
   parseBitwardenJson,
   previewImport,
   VaultTotpItem,
-} from '../utils/bitwardenParser';
-import { buildOtpauthUri, parseTotpField, TotpAlgorithm } from '../utils/totp';
+} from '../lib/bitwardenParser';
+import { parseOtpauthUriList, parseOtpMigrationUri } from '../lib/otpMigration';
+import { decryptVaultJson, parseEncryptedEnvelope } from '../lib/vaultCrypto';
+import { buildOtpauthUri, parseTotpField, TotpAlgorithm } from '../lib/totp';
 
 interface ImportModalProps {
   initialFile: File | null;
@@ -45,6 +48,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [mergeMode, setMergeMode] = useState(hasItems);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [importPassphrase, setImportPassphrase] = useState('');
+  const [needsPassphrase, setNeedsPassphrase] = useState(false);
 
   // Manual entry state
   const [manualName, setManualName] = useState('');
@@ -61,14 +66,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   }, [preview, activeTab]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   const [file, setFile] = useState(initialFile);
 
@@ -93,7 +90,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const duplicates = rows.filter(row => row.duplicate).length;
   const selected = rows.filter(row => keepDuplicates || !row.duplicate).map(row => row.item);
 
-  const handleParseTextSubmit = (e: React.FormEvent) => {
+  const handleParseTextSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     if (preview) {
@@ -103,8 +100,36 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       onClose();
       return;
     }
+    const trimmed = jsonInput.trim();
     try {
-      const parsed = parseBitwardenJson(jsonInput, fileName || t.importModal.pastedSource, t);
+      let parsed: BitwardenParseResult;
+      if (/^otpauth-migration:\/\//i.test(trimmed)) {
+        parsed = parseOtpMigrationUri(trimmed, t);
+      } else if (/^(otpauth|steam):\/\//i.test(trimmed)) {
+        parsed = parseOtpauthUriList(trimmed, t);
+      } else if (parseEncryptedEnvelope(trimmed)) {
+        if (!needsPassphrase || !importPassphrase) {
+          setNeedsPassphrase(true);
+          return;
+        }
+        try {
+          const plaintext = await decryptVaultJson(trimmed, importPassphrase);
+          setNeedsPassphrase(false);
+          setImportPassphrase('');
+          const inner = JSON.parse(plaintext);
+          if (Array.isArray(inner?.items) && !('encrypted' in inner)) {
+            parsed = parseBitwardenJson(JSON.stringify({ encrypted: false, ...inner }), fileName || t.importModal.pastedSource, t);
+          } else {
+            parsed = parseBitwardenJson(plaintext, fileName || t.importModal.pastedSource, t);
+          }
+        } catch {
+          setErrorMsg(t.wrongPassphrase);
+          return;
+        }
+      } else {
+        parsed = parseBitwardenJson(jsonInput, fileName || t.importModal.pastedSource, t);
+      }
+
       if (parsed.totpItemsCount === 0) {
         setErrorMsg(
           t.importModal.errNoTotpFound(parsed.totalItemsInBackup)
@@ -115,6 +140,38 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       setPreview(parsed);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t.notices.parseFailed);
+    }
+  };
+
+  const handleQrDetected = (value: string) => {
+    setErrorMsg(null);
+    if (/^otpauth-migration:\/\//i.test(value)) {
+      try {
+        const parsed = parseOtpMigrationUri(value, t);
+        if (parsed.totpItemsCount === 0) {
+          setErrorMsg(t.importModal.errNoTotpFound(parsed.totalItemsInBackup));
+          return;
+        }
+        setActiveTab('json');
+        setJsonInput(value);
+        setKeepDuplicates(false);
+        setPreview(parsed);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : t.notices.parseFailed);
+      }
+      return;
+    }
+    setManualSecret(value);
+    try {
+      const cfg = parseTotpField(value, manualName.trim() || '');
+      if (!manualName.trim() && cfg.issuer && cfg.issuer !== 'Account') {
+        setManualName(cfg.issuer);
+      }
+      if (!manualUsername.trim() && cfg.account && cfg.account !== 'user') {
+        setManualUsername(cfg.account);
+      }
+    } catch {
+      // Let form submit show validation error if invalid.
     }
   };
 
@@ -179,34 +236,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const secretIsUri = /^(otpauth|steam):\/\//i.test(manualSecret.trim());
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F17]/70 backdrop-blur-xs p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="import-modal-title"
-    >
-      <div className="animate-modal-panel w-full max-w-2xl bg-white dark:bg-[#161C26] border border-[#DCE1E8] dark:border-[#2B3445] rounded-xl shadow-[0_24px_48px_-12px_rgba(0,0,0,0.45)] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#DCE1E8] dark:border-[#2B3445]">
-          <h2
-            id="import-modal-title"
-            className="text-base font-semibold text-[#161C26] dark:text-slate-100"
-          >
-            {t.importModal.title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.importModal.closeAria}
-            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1D2430] transition-all duration-150 active:scale-90 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
+    <VaultDialog title={t.importModal.title} size="wide" close={onClose}>
         {/* Mode Switcher Tabs */}
         <div className="px-6 pt-3.5 border-b border-[#DCE1E8] dark:border-[#2B3445] flex items-center justify-between gap-4 bg-[#F3F5F8]/50 dark:bg-[#121721]/40">
           <div className="flex items-center gap-6" role="tablist">
@@ -304,7 +334,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".json,application/json"
+                  accept=".json,.txt,application/json,text/plain"
                   aria-label={t.importModal.fileInputAria}
                   onChange={(e) => {
                     const selected = e.target.files?.[0];
@@ -344,6 +374,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   onChange={(e) => {
                     setFile(null);
                     setFileName(null);
+                    setNeedsPassphrase(false);
+                    setImportPassphrase('');
                     setJsonInput(e.target.value);
                   }}
                   placeholder={'{\n  "encrypted": false,\n  "folders": [...],\n  "items": [\n    {\n      "name": "GitHub",\n      "login": { "username": "user@example.com", "totp": "JBSWY3DPEHPK3PXP" }\n    }\n  ]\n}'}
@@ -352,6 +384,23 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               </div>
 
             </>}
+            {needsPassphrase && (
+              <div className="p-3 rounded-lg bg-[#F3F5F8] dark:bg-[#121721] border border-[#DCE1E8] dark:border-[#2B3445] space-y-2">
+                <label htmlFor="import-passphrase" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {t.importPassphrasePrompt}
+                </label>
+                <input
+                  id="import-passphrase"
+                  type="password"
+                  autoFocus
+                  value={importPassphrase}
+                  onChange={(e) => setImportPassphrase(e.target.value)}
+                  placeholder={t.passphrase}
+                  className="w-full text-sm bg-white dark:bg-[#161C26] border border-[#DCE1E8] dark:border-[#2B3445] rounded-lg px-3 py-2 text-[#161C26] dark:text-slate-100 focus:outline-none focus:border-[#175DDC]"
+                />
+              </div>
+            )}
+
             {/* Merge Option & Submit */}
             <div className="flex flex-wrap items-center justify-end gap-4 pt-2">
               {hasItems && <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
@@ -386,6 +435,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         ) : (
           /* Tab 2: Manual Single TOTP Entry */
           <form onSubmit={handleManualSubmit} className="animate-card-enter p-6 space-y-4">
+            <QrScanner onDetect={handleQrDetected} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
@@ -535,7 +585,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </div>
           </form>
         )}
-      </div>
-    </div>
+    </VaultDialog>
   );
 };

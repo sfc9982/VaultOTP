@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import type { TotpResult } from '../utils/totp';
-import { LanguageContext } from './LanguageContext';
+import type { TotpResult } from '../lib/totp';
+import { LanguageContext } from '../context/LanguageContext';
 
 export function countdownPhase(seconds: number) {
   if (seconds <= 5) return 'urgent';

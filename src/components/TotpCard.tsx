@@ -1,8 +1,8 @@
 import { Countdown, NextCode, countdownPhase } from './Countdown';
 import { CopyFallback } from './CopyFallback';
-import { LanguageContext } from './LanguageContext';
-import { useQrImage } from './useQrImage';
-import { useClockMs } from './ClockContext';
+import { LanguageContext } from '../context/LanguageContext';
+import { useQrImage } from '../hooks/useQrImage';
+import { useClockMs } from '../context/ClockContext';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Copy,
@@ -14,10 +14,10 @@ import {
   Trash2,
   Maximize2,
 } from 'lucide-react';
-import { VaultTotpItem } from '../utils/bitwardenParser';
+import { VaultTotpItem } from '../lib/bitwardenParser';
 import { SiteIcon } from './SiteIcon';
-import { generateTotp } from '../utils/totp';
-import { copyToClipboard } from '../utils/clipboard';
+import { generateTotp } from '../lib/totp';
+import { copyToClipboard } from '../lib/clipboard';
 
 interface TotpCardProps {
   item: VaultTotpItem;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { VaultTotpItem } from '../utils/bitwardenParser';
+import type { VaultTotpItem } from '../lib/bitwardenParser';
 
 const serviceDomains = new Map([
   ['github', 'github.com'], ['google', 'google.com'], ['microsoft', 'microsoft.com'],

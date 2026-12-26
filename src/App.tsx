@@ -26,24 +26,29 @@ import {
   SearchX,
   Settings,
   ChevronDown,
+  Lock,
 } from 'lucide-react';
 import {
   BitwardenParseResult,
   exportToBitwardenJson,
   uniqueItems,
   VaultTotpItem,
-} from './utils/bitwardenParser';
-import { useVault } from './useVault';
-import { EMPTY_VAULT_STATE } from './utils/vaultStorage';
+} from './lib/bitwardenParser';
+import { buildOtpMigrationUris, exportOtpauthUriList } from './lib/otpMigration';
+import { encryptVaultJson } from './lib/vaultCrypto';
+import { useVault } from './hooks/useVault';
+import { EMPTY_VAULT_STATE, STORAGE_KEY } from './lib/vaultStorage';
 import { TotpCard } from './components/TotpCard';
 import { TotpTableView } from './components/TotpTableView';
-import { ClockProvider } from './components/ClockContext';
+import { ClockProvider } from './context/ClockContext';
 
-import { LOCALE_OPTIONS, TRANSLATIONS, resolveLocale, type Locale } from './utils/i18n';
+import { LOCALE_OPTIONS, TRANSLATIONS, resolveLocale, type Locale } from './lib/i18n';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { LanguageContext } from './components/LanguageContext';
+import { LanguageContext } from './context/LanguageContext';
 
-import { AccountDialog, VaultDialog } from './components/AccountDialog';
+import { AccountDialog } from './components/AccountDialog';
+import { VaultDialog } from './components/VaultDialog';
+import { UnlockScreen } from './components/UnlockScreen';
 
 const ImportModal = lazy(() =>
   import('./components/ImportModal').then((m) => ({ default: m.ImportModal }))
@@ -95,6 +100,11 @@ function Workspace({ locale, setLocale }: { locale: Locale; setLocale: (locale: 
   const focusOrigin = useRef<HTMLElement | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [settings, setSettings] = useState(false);
+  const [lockPassphrase, setLockPassphrase] = useState('');
+  const [lockConfirm, setLockConfirm] = useState('');
+  const [lockError, setLockError] = useState('');
+  const [exportPassphrase, setExportPassphrase] = useState('');
+  const [showEncryptedExport, setShowEncryptedExport] = useState(false);
   const [collapsed, setCollapsed] = useState(() => preference('folders') === 'collapsed');
   const [account, setAccount] = useState<VaultTotpItem | null>(null);
   const modalOpen = settings || !!account || importModalTab !== null || qrModalIndex !== null;
@@ -153,8 +163,22 @@ function Workspace({ locale, setLocale }: { locale: Locale; setLocale: (locale: 
     }, 3500);
   };
 
-  const { vaultState, change, retry, refresh, recover, original, status, externalChange } =
-    useVault(modalOpen, showTransientNotice);
+  const {
+    vaultState,
+    change,
+    retry,
+    refresh,
+    recover,
+    original,
+    status,
+    encrypted,
+    locked,
+    externalChange,
+    unlock,
+    enableEncryption,
+    disableEncryption,
+    lockNow,
+  } = useVault(modalOpen, showTransientNotice);
 
   useEffect(() => {
     if (externalChange) {
@@ -307,15 +331,76 @@ function Workspace({ locale, setLocale }: { locale: Locale; setLocale: (locale: 
     showTransientNotice(t.notices.exportedCount(vaultState.items.length));
   };
 
-  function downloadJson(jsonStr: string, prefix: string) {
-    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+  function downloadText(content: string, prefix: string, ext: string, mime: string) {
+    const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${prefix}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `${prefix}-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  function downloadJson(jsonStr: string, prefix: string) {
+    downloadText(jsonStr, prefix, 'json', 'application/json;charset=utf-8');
+  }
+
+  const handleExportUriList = () => {
+    if (vaultState.items.length === 0) return;
+    downloadText(exportOtpauthUriList(vaultState.items), 'vaultotp-uris', 'txt', 'text/plain;charset=utf-8');
+    showTransientNotice(t.notices.exportedCount(vaultState.items.length));
+  };
+
+  const handleExportMigration = () => {
+    if (vaultState.items.length === 0) return;
+    const { uris, skipped } = buildOtpMigrationUris(vaultState.items);
+    if (uris.length > 0) {
+      downloadText(uris.join('\n') + '\n', 'vaultotp-migration', 'txt', 'text/plain;charset=utf-8');
+    }
+    const base = uris.length > 0 ? t.notices.exportedCount(vaultState.items.length - skipped) : '';
+    const extra = skipped > 0 ? t.migrationSkipped(skipped) : '';
+    showTransientNotice([base, extra].filter(Boolean).join(' · ') || t.migrationSkipped(skipped));
+  };
+
+  const handleExportEncrypted = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (vaultState.items.length === 0) return;
+    if (exportPassphrase.length < 6) {
+      setLockError(t.passphraseTooShort);
+      return;
+    }
+    setLockError('');
+    try {
+      const jsonStr = exportToBitwardenJson(vaultState.items);
+      const encryptedJson = await encryptVaultJson(jsonStr, exportPassphrase);
+      downloadJson(encryptedJson, 'vaultotp-encrypted');
+      setExportPassphrase('');
+      setShowEncryptedExport(false);
+      showTransientNotice(t.notices.exportedCount(vaultState.items.length));
+    } catch {
+      setLockError(t.storageError);
+    }
+  };
+
+  const handleEnableLock = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (lockPassphrase.length < 6) {
+      setLockError(t.passphraseTooShort);
+      return;
+    }
+    if (lockPassphrase !== lockConfirm) {
+      setLockError(t.passphraseMismatch);
+      return;
+    }
+    setLockError('');
+    const ok = await enableEncryption(lockPassphrase, t.encryptedEnabled);
+    if (ok) {
+      setLockPassphrase('');
+      setLockConfirm('');
+    } else {
+      setLockError(t.storageError);
+    }
+  };
 
   const allInlineExpanded = filteredItems.length > 0 && filteredItems.every(item => expandedQrIds.has(item.id));
   const hasItems = vaultState.items.length > 0;
@@ -337,6 +422,20 @@ function Workspace({ locale, setLocale }: { locale: Locale; setLocale: (locale: 
     setExpandedQrIds(new Set());
     setSettings(false);
     change(() => EMPTY_VAULT_STATE, t.notices.cleared);
+  }
+
+  function resetAllData() {
+    if (!window.confirm(t.resetConfirm)) return;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      refresh(true);
+    } catch {
+      showTransientNotice(t.resetFailed);
+    }
+  }
+
+  if (locked) {
+    return <UnlockScreen onUnlock={unlock} onReset={resetAllData} />;
   }
 
   return (
@@ -383,6 +482,7 @@ function Workspace({ locale, setLocale }: { locale: Locale; setLocale: (locale: 
             <button disabled={!hasItems} onClick={handleExportBackupJson}><Download />{t.header.exportJson}</button>
           </nav>
           <div className="side-bottom">
+            {encrypted && <button onClick={() => { setMenuOpen(false); lockNow(); }}><Lock />{t.lockNow}</button>}
             <button onClick={() => { setMenuOpen(false); setSettings(true); }}><Settings />{t.settings}</button>
             <div><Monitor />{t.local}</div>
           </div>
@@ -513,13 +613,44 @@ function Workspace({ locale, setLocale }: { locale: Locale; setLocale: (locale: 
             <h3>{t.privacy}</h3>
             <label className="check-field"><input type="checkbox" checked={showIcons} onChange={() => setShowIcons(!showIcons)} />{t.icons}</label>
             <p>{t.iconHint}</p>
+            <h3>{t.security}</h3>
+            <p>{t.encryptedHint}</p>
+            {encrypted ? (
+              <div className="data-actions">
+                <button className="action secondary" onClick={() => { setSettings(false); lockNow(); }}><Lock size={16} />{t.lockNow}</button>
+                <button className="action danger" onClick={() => { void disableEncryption(t.encryptedDisabled); }}>{t.disableLock}</button>
+              </div>
+            ) : (
+              <form className="lock-form" onSubmit={handleEnableLock}>
+                <label>{t.passphrase}
+                  <input type="password" autoComplete="new-password" value={lockPassphrase} onChange={e => setLockPassphrase(e.target.value)} />
+                </label>
+                <label>{t.confirmPassphrase}
+                  <input type="password" autoComplete="new-password" value={lockConfirm} onChange={e => setLockConfirm(e.target.value)} />
+                </label>
+                {lockError && !showEncryptedExport && <p role="alert">{lockError}</p>}
+                <button type="submit" className="action secondary" disabled={!lockPassphrase || !lockConfirm}><Lock size={16} />{t.enableLock}</button>
+              </form>
+            )}
             <h3>{t.data}</h3>
             <p>{t.storage}</p>
             <div className="data-actions">
               <button className="action secondary" onClick={() => { setSettings(false); setImportModalTab('json'); }}>{t.header.importJson}</button>
               <button className="action secondary" disabled={!hasItems} onClick={handleExportBackupJson}>{t.header.exportJson}</button>
+              <button className="action secondary" disabled={!hasItems} onClick={() => { setLockError(''); setShowEncryptedExport(v => !v); }}>{t.exportEncrypted}</button>
+              <button className="action secondary" disabled={!hasItems} onClick={handleExportUriList}>{t.exportUriList}</button>
+              <button className="action secondary" disabled={!hasItems} onClick={handleExportMigration}>{t.exportMigration}</button>
               <button className="action danger" disabled={!hasItems} onClick={clearVault}>{t.sidebar.clear}</button>
             </div>
+            {showEncryptedExport && hasItems && (
+              <form className="lock-form" onSubmit={handleExportEncrypted}>
+                <label>{t.passphrase}
+                  <input type="password" autoComplete="new-password" value={exportPassphrase} onChange={e => setExportPassphrase(e.target.value)} />
+                </label>
+                {lockError && <p role="alert">{lockError}</p>}
+                <button type="submit" className="action primary" disabled={!exportPassphrase}>{t.exportEncrypted}</button>
+              </form>
+            )}
           </div>
         </VaultDialog>
       )}

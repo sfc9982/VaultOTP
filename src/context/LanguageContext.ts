@@ -1,4 +1,4 @@
 import { createContext } from 'react';
-import { TRANSLATIONS } from '../utils/i18n';
+import { TRANSLATIONS } from '../lib/i18n';
 
 export const LanguageContext = createContext(TRANSLATIONS.en);

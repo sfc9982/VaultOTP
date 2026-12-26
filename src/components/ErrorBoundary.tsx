@@ -1,5 +1,5 @@
-import { LanguageContext } from './LanguageContext';
-import { STORAGE_KEY } from '../utils/vaultStorage';
+import { LanguageContext } from '../context/LanguageContext';
+import { STORAGE_KEY } from '../lib/vaultStorage';
 import { Component, type ContextType, type ReactNode } from 'react';
 
 interface ErrorBoundaryProps {

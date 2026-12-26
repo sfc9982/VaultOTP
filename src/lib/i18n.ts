@@ -51,6 +51,31 @@ export interface Translations {
   resetData: string;
   resetConfirm: string;
   resetFailed: string;
+  security: string;
+  passphrase: string;
+  confirmPassphrase: string;
+  passphraseMismatch: string;
+  passphraseTooShort: string;
+  enableLock: string;
+  disableLock: string;
+  lockNow: string;
+  unlock: string;
+  vaultLocked: string;
+  unlockPrompt: string;
+  wrongPassphrase: string;
+  encryptedEnabled: string;
+  encryptedDisabled: string;
+  exportEncrypted: string;
+  exportUriList: string;
+  exportMigration: string;
+  migrationSkipped: (count: number) => string;
+  encryptedHint: string;
+  importPassphrasePrompt: string;
+  scanCamera: string;
+  scanImage: string;
+  qrScanUnsupported: string;
+  qrCameraError: string;
+  qrNotFound: string;
   invalidKey: string;
   encrypted: string;
   missingItems: string;
@@ -247,6 +272,31 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     resetData: '清除已保存的数据',
     resetConfirm: '清除本浏览器保存的所有 VaultOTP 账户并重新加载？此操作无法撤销。',
     resetFailed: '无法清除已保存的数据。',
+    security: '安全锁',
+    passphrase: '口令',
+    confirmPassphrase: '确认口令',
+    passphraseMismatch: '两次输入的口令不一致。',
+    passphraseTooShort: '口令至少需要 6 个字符。',
+    enableLock: '启用口令加密',
+    disableLock: '移除口令加密',
+    lockNow: '立即锁定',
+    unlock: '解锁',
+    vaultLocked: '验证器已锁定',
+    unlockPrompt: '请输入口令以解密本地保存的密钥。',
+    wrongPassphrase: '口令错误或数据已损坏。',
+    encryptedEnabled: '已启用 AES-GCM 口令加密',
+    encryptedDisabled: '已移除口令加密',
+    exportEncrypted: '导出加密 JSON',
+    exportUriList: '导出 URI 列表',
+    exportMigration: '导出迁移 URI',
+    migrationSkipped: (count) => `已跳过 ${count} 个不兼容迁移格式的条目`,
+    encryptedHint: '可为本地存储启用 AES-256-GCM 口令加密，忘记口令将无法恢复数据。',
+    importPassphrasePrompt: '检测到加密的 VaultOTP 备份，请输入口令解密。',
+    scanCamera: '摄像头扫码',
+    scanImage: '识别二维码图片',
+    qrScanUnsupported: '当前浏览器不支持二维码识别（BarcodeDetector）。',
+    qrCameraError: '无法打开摄像头，请检查权限设置。',
+    qrNotFound: '未在图片或画面中找到有效二维码。',
     invalidKey: '无效的 TOTP 密钥',
     encrypted: '检测到加密导出，请选择未加密的 Bitwarden JSON 文件。',
     missingItems: 'Bitwarden JSON 缺少 items 数组。',
@@ -441,6 +491,31 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     resetData: 'Clear saved data',
     resetConfirm: 'Clear all VaultOTP accounts saved in this browser and reload? This cannot be undone.',
     resetFailed: 'Could not clear saved data.',
+    security: 'Security lock',
+    passphrase: 'Passphrase',
+    confirmPassphrase: 'Confirm passphrase',
+    passphraseMismatch: 'Passphrases do not match.',
+    passphraseTooShort: 'Passphrase must be at least 6 characters.',
+    enableLock: 'Enable passphrase lock',
+    disableLock: 'Remove passphrase lock',
+    lockNow: 'Lock now',
+    unlock: 'Unlock',
+    vaultLocked: 'Vault is locked',
+    unlockPrompt: 'Enter your passphrase to decrypt the keys stored in this browser.',
+    wrongPassphrase: 'Incorrect passphrase or corrupted data.',
+    encryptedEnabled: 'AES-GCM passphrase lock enabled',
+    encryptedDisabled: 'Passphrase lock removed',
+    exportEncrypted: 'Export Encrypted JSON',
+    exportUriList: 'Export URI list',
+    exportMigration: 'Export Migration URI',
+    migrationSkipped: (count) => `Skipped ${count} item${count === 1 ? '' : 's'} incompatible with migration format`,
+    encryptedHint: 'Optionally encrypt local storage with AES-256-GCM. If you forget the passphrase, saved data cannot be recovered.',
+    importPassphrasePrompt: 'Encrypted VaultOTP backup detected. Enter its passphrase to decrypt.',
+    scanCamera: 'Scan camera',
+    scanImage: 'Scan QR image',
+    qrScanUnsupported: 'QR scanning (BarcodeDetector) is not supported in this browser.',
+    qrCameraError: 'Could not access the camera. Check permissions.',
+    qrNotFound: 'No QR code found in the image or camera view.',
     invalidKey: 'Invalid TOTP key.',
     encrypted: 'Choose an unencrypted Bitwarden JSON export.',
     missingItems: 'The Bitwarden JSON file must contain an items array.',
@@ -635,6 +710,31 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     resetData: '清除已儲存的資料',
     resetConfirm: '清除此瀏覽器中儲存的所有 VaultOTP 帳號並重新載入？此操作無法復原。',
     resetFailed: '無法清除已儲存的資料。',
+    security: '安全鎖',
+    passphrase: '密碼片語',
+    confirmPassphrase: '確認密碼片語',
+    passphraseMismatch: '兩次輸入的密碼片語不一致。',
+    passphraseTooShort: '密碼片語至少需要 6 個字元。',
+    enableLock: '啟用密碼片語加密',
+    disableLock: '移除密碼片語加密',
+    lockNow: '立即鎖定',
+    unlock: '解鎖',
+    vaultLocked: '驗證器已鎖定',
+    unlockPrompt: '請輸入密碼片語以解密本機儲存的金鑰。',
+    wrongPassphrase: '密碼片語錯誤或資料已損毀。',
+    encryptedEnabled: '已啟用 AES-GCM 加密鎖',
+    encryptedDisabled: '已移除加密鎖',
+    exportEncrypted: '匯出加密 JSON',
+    exportUriList: '匯出 URI 清單',
+    exportMigration: '匯出移轉 URI',
+    migrationSkipped: (count) => `已略過 ${count} 個不相容移轉格式的項目`,
+    encryptedHint: '可為本機儲存啟用 AES-256-GCM 加密，忘記密碼片語將無法復原資料。',
+    importPassphrasePrompt: '偵測到加密的 VaultOTP 備份，請輸入密碼片語解密。',
+    scanCamera: '相機掃碼',
+    scanImage: '辨識 QR 圖片',
+    qrScanUnsupported: '此瀏覽器不支援 QR 辨識（BarcodeDetector）。',
+    qrCameraError: '無法開啟相機，請檢查權限設定。',
+    qrNotFound: '未在圖片或畫面中找到有效 QR 碼。',
     invalidKey: '無效的 TOTP 金鑰',
     encrypted: '請選擇未加密的 Bitwarden JSON 匯出檔。',
     missingItems: 'Bitwarden JSON 缺少 items 陣列。',
@@ -829,6 +929,31 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     resetData: '保存済みデータを消去',
     resetConfirm: 'このブラウザーに保存されたすべての VaultOTP アカウントを消去して再読み込みしますか？この操作は取り消せません。',
     resetFailed: '保存済みデータを消去できませんでした。',
+    security: 'セキュリティロック',
+    passphrase: 'パスフレーズ',
+    confirmPassphrase: 'パスフレーズを確認',
+    passphraseMismatch: 'パスフレーズが一致しません。',
+    passphraseTooShort: 'パスフレーズは 6 文字以上にしてください。',
+    enableLock: 'パスフレーズ暗号化を有効化',
+    disableLock: '暗号化を解除',
+    lockNow: '今すぐロック',
+    unlock: 'ロック解除',
+    vaultLocked: 'ロックされています',
+    unlockPrompt: 'このブラウザーに保存された鍵を復号するにはパスフレーズを入力してください。',
+    wrongPassphrase: 'パスフレーズが違うか、データが破損しています。',
+    encryptedEnabled: 'AES-GCM パスフレーズ暗号化を有効にしました',
+    encryptedDisabled: 'パスフレーズ暗号化を解除しました',
+    exportEncrypted: '暗号化 JSON を出力',
+    exportUriList: 'URI リストを出力',
+    exportMigration: '移行 URI を出力',
+    migrationSkipped: (count) => `移行形式非対応の ${count} 件をスキップしました`,
+    encryptedHint: 'AES-256-GCM でローカル保存を暗号化できます。パスフレーズを忘れると復元できません。',
+    importPassphrasePrompt: '暗号化された VaultOTP バックアップです。パスフレーズを入力してください。',
+    scanCamera: 'カメラでスキャン',
+    scanImage: 'QR 画像を読み取る',
+    qrScanUnsupported: 'このブラウザーは QR スキャン（BarcodeDetector）に対応していません。',
+    qrCameraError: 'カメラにアクセスできませんでした。権限を確認してください。',
+    qrNotFound: '画像またはカメラ映像に QR コードが見つかりませんでした。',
     invalidKey: 'TOTP キーが無効です。',
     encrypted: '暗号化されていない Bitwarden JSON ファイルを選択してください。',
     missingItems: 'Bitwarden JSON に items 配列がありません。',
